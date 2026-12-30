@@ -157,7 +157,7 @@ META.forEach(function(m, i){ m.idx = i; META_BY[m.code] = m; GCODES.push(m.code)
 
 const BADGE = {R:'R', S:'S', E:'E', LG:'LG', PT:'PT', HG:'HG', B:'B', B2:'B2', X:'X', OR:'OR', SUN:'썬', US:'US', LP:'LP', SW:'SW', BD:'BD', LA:'LA', V:'V', LZA:'ZA', W:'W'};
 const WMETA = {code:'W', name:'10세대 W', gen:10, dexName:'미출시 · Pokémon Winds and Waves (2027 예정)', n:0, note:'', moves:[], sub:[], idx:-1};
-const NOTE_SHORT = {S:'에뮬 클리어 · VC 미착수', SUN:'미착수', B:'미착수', B2:'미착수'};
+const NOTE_SHORT = {};
 
 /* ───────── 버전 · 묶음 레이어 (2026-12-30 전 버전 분리 개편) ───────── */
 const VERSIONS = window.PK_VERSIONS || {groups:[], attribution:''};
@@ -631,6 +631,14 @@ function celebrateMilestones(before){
 }
 function dexTypeColors(id){ const d = DEXA[id]; return d ? [TCOL[d.t1], d.t2 ? TCOL[d.t2] : null] : []; }
 
+let slotFxMap = {};
+let slotFxTimer = 0;
+function markSlotFx(indices, kind){
+  slotFxMap = {};
+  (indices || []).forEach(function(idx){ if(idx >= 0 && idx < 6) slotFxMap[idx] = kind || 'pick'; });
+  clearTimeout(slotFxTimer);
+  slotFxTimer = setTimeout(function(){ slotFxMap = {}; }, 750);
+}
 function addToParty(code, id){
   if(!hofState[code] || !DEXA[id]) return false;
   if(inPlay(code, id)){ toast(DEXA[id].ko + '은(는) 이미 플레이 멤버에 있어요'); return false; }
@@ -640,6 +648,7 @@ function addToParty(code, id){
   if(slot < 0){ toast('플레이 멤버 6칸이 가득 찼어요'); return false; }
   st.party[slot] = {id:id, nick:'', shiny:false};
   saveHof(code);
+  markSlotFx([slot], 'pick');
   toast(DEXA[id].ko + ' → ' + versionName(code) + ' 플레이 멤버 ' + (slot + 1) + '번');
   return true;
 }
@@ -1606,6 +1615,7 @@ function applyRecParty(code, kind){
   st.party = [0,1,2,3,4,5].map(function(i){ const mm = rec.m[i]; return {id: mm ? mm[0] : null, nick:'', shiny:false}; });
   userParty[code] = true;
   saveHof(code); pendingLoad = null;
+  markSlotFx([0,1,2,3,4,5].filter(function(i){ return !!st.party[i].id; }), 'pick');
   toast(rec.title + ' ' + rec.m.length + '마리를 플레이 멤버에 담았어요');
 }
 function hofHTML(){
@@ -1630,10 +1640,11 @@ function hofHTML(){
   }).join('');
   const myParty = playParty(code);
   const slots = myParty.map(function(p, i){
+    const fx = slotFxMap[i] ? (slotFxMap[i] === 'swap' ? ' just-swapped' : ' just-picked') : '';
     if(p.id && DEXA[p.id]){
       const d = DEXA[p.id];
       const sh = !!p.shiny;
-      return '<div class="slot full' + (sh ? ' shiny' : '') + '" data-act="slot-pick" data-i="' + i + '">' +
+      return '<div class="slot full' + (sh ? ' shiny' : '') + fx + '" data-act="slot-pick" data-i="' + i + '" data-slot-i="' + i + '">' +
         '<span class="rm" data-act="slot-clear" data-i="' + i + '" role="button" aria-label="' + (i + 1) + '번 슬롯 비우기">✕</span>' +
         '<span class="sh-tgl' + (sh ? ' on' : '') + '" data-act="slot-shiny" data-i="' + i + '" role="button" aria-pressed="' + (sh ? 'true' : 'false') + '" aria-label="이로치 전환">✦</span>' +
         spr(p.id, sh, 56) +
@@ -1641,7 +1652,7 @@ function hofHTML(){
         '<input class="nick" type="text" placeholder="별명" value="' + esc(p.nick) + '" data-nick="' + i + '" maxlength="12" autocomplete="off" enterkeyhint="done"></div>' +
       '</div>';
     }
-    return '<button type="button" class="slot" data-act="slot-pick" data-i="' + i + '"><span class="empty-msg"><span class="plus">+</span> ' + (i + 1) + '번 슬롯 · 비어 있음</span></button>';
+    return '<button type="button" class="slot' + fx + '" data-act="slot-pick" data-i="' + i + '" data-slot-i="' + i + '"><span class="empty-msg"><span class="plus">+</span> ' + (i + 1) + '번 슬롯 · 비어 있음</span></button>';
   }).join('');
   const rk = ui.rec || 'classic';
   const hasSeed = !!seedRec(code);
@@ -1665,7 +1676,7 @@ function hofHTML(){
       '<div class="field"><label for="hofDate">클리어 날짜</label><input type="text" id="hofDate" value="' + esc(st.date) + '" placeholder="예: 26.01.29." autocomplete="off"></div>' +
       '<div class="field memo"><label for="hofMemo">메모</label><input type="text" id="hofMemo" value="' + esc(st.memo) + '" placeholder="한 줄 메모 (예: 스타팅 리자몽 · 18시간 컷)" maxlength="90" autocomplete="off"></div>' +
     '</div>' +
-    '<div class="hof-party-head"><b>플레이 멤버</b><span>' + (userParty[code] ? '내가 직접 정한 플레이 멤버 · 별명·클리어는 자동 저장' : '아직 직접 정하지 않음 — 슬롯을 편집하거나 아래 추천에서 담으세요') + '</span></div>' +
+    '<div class="hof-party-head"><b>플레이 멤버</b><span>' + (userParty[code] ? '꾹 눌러 순서 변경 · 별명·클리어는 자동 저장' : '아직 직접 정하지 않음 — 슬롯을 편집하거나 아래 추천에서 담으세요') + '</span></div>' +
     (!userParty[code] && hasSeed ? '<div class="hof-play-note">기존에 잡혀 있던 멤버는 아래 <b>추천 파티 구성 · 기존 멤버</b>에 있어요. 한 번에 담으려면 <b>이 ' + seedParty(code).length + '마리로 플레이 멤버 채우기</b>를 누르세요.</div>' : '') +
     '<div class="slots">' + slots + '</div>' +
     '<div id="hofCov">' + hofCovHTML(code) + '</div>' +
@@ -2048,7 +2059,7 @@ function renderBackup(){
     '· 원본: pokemon project.xlsm (Google Drive 정본 · 2026-08-17 수정)의 대시보드·명예의 전당·전국도감 1,025·18게임 시트 전체를 옮겼어요. 원본 엑셀은 건드리지 않음.<br>' +
     '· 스프라이트: PokeAPI/sprites (pokemon/{id}.png · shiny/{id}.png) 1,025 × 2 = 2,050장(96×96)을 세대별 WebP 아틀라스 18장으로 묶음. pkmnquiz.com도 같은 PokeAPI/pokesprite 계열 스프라이트를 쓰는 것을 확인. 1~7세대(1~905)는 96×96 도트, 8·9세대 일부(906~1025)는 PokeAPI가 제공하는 96×96 렌더.<br>' +
     '· 비전기술: PokeAPI 버전그룹 machine 데이터(2026-12-23 조회). 같은 세대 일부 버전(에메랄드/리프그린 등)은 학습 목록이 같게 나올 수 있음. HG 박치기는 HGSS 기술가르침 기준, BDSP는 Pokétch 필드기술 8종.<br>' +
-    '· 미스어블·뱅크: 2026-12-21 교차 확인 문서(Bulbapedia·Serebii·공식 공지) + 2026-12-23 02:09 정정(은(S) 에뮬 클리어·VC 미착수 / 썬·블랙·블랙2 미착수) 반영. 브다(BD)는 원작 DP 기준 추정, 아르세우스·바이올렛·Z-A는 공개 야생 데이터가 없어 출현 장소가 비어 있음.<br>' +
+    '· 미스어블·뱅크: 2026-12-21 교차 확인 문서(Bulbapedia·Serebii·공식 공지) 반영. 브다(BD)는 원작 DP 기준 추정, 아르세우스·바이올렛·Z-A는 공개 야생 데이터가 없어 출현 장소가 비어 있음.<br>' +
     '· 버전 로고: ' + esc(VERSIONS.attribution || '') + '<br>' +
     '· 작품 정보: ' + esc(WIKI.source || '한국어 포켓몬 위키') + ' — 버전별 발매일·기종·지방·특징·스타팅/팁 (data/wiki_meta.js).<br>' +
     '· 버전 분리: 2026-12-30 — 39개 버전 슬롯(리메이크·후속작·울트라·레전즈 별도 묶음) + 10세대 미출시 자리. 묶음 안 1개 버전만 클리어해도 묶음 완료 ✓. 추천 파티(정석·컨셉·약체)는 해당 묶음 도감 시트에 수록된 종만 사용.' +
@@ -2463,7 +2474,7 @@ document.addEventListener('click', function(e){
     case 'slot-pick': openSlotPicker(+t.dataset.i, ui.game); return;
     case 'slot-shiny': {
       const i = +t.dataset.i; const cur = playParty(ui.game)[i];
-      if(cur && cur.id){ const st = ensurePlay(ui.game); const p = st.party[i]; p.shiny = !p.shiny; saveHof(ui.game); renderApp(); toast(DEXA[p.id].ko + (p.shiny ? ' · 이로치 ✦' : ' · 일반')); }
+      if(cur && cur.id){ const st = ensurePlay(ui.game); const p = st.party[i]; p.shiny = !p.shiny; saveHof(ui.game); markSlotFx([i], 'pick'); renderApp(); toast(DEXA[p.id].ko + (p.shiny ? ' · 이로치 ✦' : ' · 일반')); }
       return;
     }
     case 'slot-clear': {
@@ -2483,7 +2494,7 @@ document.addEventListener('click', function(e){
       if(playParty(code).some(function(p, k){ return k !== slot && p.id === id; })){ toast(DEXA[id].ko + '은(는) 이미 플레이 멤버에 있어요'); return; }
       const st = ensurePlay(code);
       st.party[slot] = {id:id, nick:(st.party[slot] && st.party[slot].nick) || '', shiny:!!(st.party[slot] && st.party[slot].shiny)};
-      saveHof(code); closeModal(); renderApp();
+      saveHof(code); markSlotFx([slot], 'pick'); closeModal(); renderApp();
       toast(DEXA[id].ko + ' → ' + versionName(code) + ' 플레이 멤버 ' + (slot + 1) + '번'); return;
     }
     case 'hof-clear': {
@@ -2843,7 +2854,7 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.2',
+  version: '2.4.3',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
@@ -2881,6 +2892,7 @@ function initV9UI(){
   });
   window.addEventListener('resize', syncTopbarH);
   syncTopbarH();
+  initSlotDrag();
   /* 상세 모달 좌우 스와이프 */
   const root = $('#modalRoot'); if(!root) return;
   let sx = 0, sy = 0, st = 0, armed = false;
@@ -2900,6 +2912,112 @@ function initV9UI(){
     if(Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
     dexModalNav(dx < 0 ? 1 : -1);
   }, {passive:true});
+}
+
+/* ───────── v13: 플레이 멤버 꾹 눌러 좌우·상하 드래그 순서 변경 ───────── */
+function initSlotDrag(){
+  const view = $('#view'); if(!view) return;
+  let timer = 0, active = false, suppressClick = false;
+  let dragEl = null, dragIdx = -1, targetIdx = -1, pid = null;
+  let startX = 0, startY = 0;
+
+  function clearDrop(){
+    view.querySelectorAll('.slot.drop-target').forEach(function(el){ el.classList.remove('drop-target'); });
+    targetIdx = -1;
+  }
+  function cleanup(){
+    clearTimeout(timer); timer = 0;
+    if(dragEl){
+      dragEl.classList.remove('dragging');
+      dragEl.style.transform = '';
+      dragEl = null;
+    }
+    clearDrop();
+    document.body.classList.remove('slot-drag-active');
+    active = false; dragIdx = -1; pid = null;
+  }
+  function findDropSlot(cx, cy){
+    const slots = view.querySelectorAll('.slots .slot[data-slot-i]');
+    let best = -1, bestEl = null, bestD = 1e9;
+    slots.forEach(function(el){
+      const idx = +el.dataset.slotI;
+      if(idx === dragIdx) return;
+      const r = el.getBoundingClientRect();
+      if(cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){
+        const mx = r.left + r.width / 2, my = r.top + r.height / 2;
+        const d = Math.hypot(cx - mx, cy - my);
+        if(d < bestD){ bestD = d; best = idx; bestEl = el; }
+      }
+    });
+    return { idx: best, el: bestEl };
+  }
+
+  view.addEventListener('click', function(e){
+    if(suppressClick){
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  view.addEventListener('pointerdown', function(e){
+    if(e.button && e.button !== 0) return;
+    const slotEl = e.target && e.target.closest ? e.target.closest('.slots .slot.full[data-slot-i]') : null;
+    if(!slotEl) return;
+    if(e.target.closest && e.target.closest('.nick, .rm, .sh-tgl')) return;
+    dragEl = slotEl;
+    dragIdx = +slotEl.dataset.slotI;
+    pid = e.pointerId;
+    startX = e.clientX; startY = e.clientY;
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      if(!dragEl) return;
+      active = true;
+      suppressClick = true;
+      dragEl.classList.add('dragging');
+      document.body.classList.add('slot-drag-active');
+      if(navigator.vibrate) try{ navigator.vibrate(18); }catch(_){}
+    }, 300);
+  });
+
+  window.addEventListener('pointermove', function(e){
+    if(!dragEl || (pid !== null && e.pointerId !== pid)) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if(!active){
+      if(Math.hypot(dx, dy) > 10){ cleanup(); }
+      return;
+    }
+    if(e.cancelable) e.preventDefault();
+    dragEl.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(1.06)';
+    const hit = findDropSlot(e.clientX, e.clientY);
+    if(hit.idx !== targetIdx){
+      clearDrop();
+      if(hit.idx >= 0 && hit.el){ hit.el.classList.add('drop-target'); targetIdx = hit.idx; }
+    }
+  }, {passive:false});
+
+  function onEnd(e){
+    if(!dragEl || (pid !== null && e.pointerId !== pid)) return;
+    const wasActive = active;
+    const fromIdx = dragIdx, toIdx = targetIdx;
+    cleanup();
+    if(wasActive && fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx){
+      const code = VER_BY[ui.game] ? ui.game : 'R';
+      const st = ensurePlay(code);
+      const tmp = st.party[fromIdx];
+      st.party[fromIdx] = st.party[toIdx];
+      st.party[toIdx] = tmp;
+      saveHof(code);
+      markSlotFx([fromIdx, toIdx], 'swap');
+      renderApp();
+      toast((fromIdx + 1) + '번 ↔ ' + (toIdx + 1) + '번 순서 변경');
+    }
+    if(wasActive){
+      setTimeout(function(){ suppressClick = false; }, 120);
+    }
+  }
+  window.addEventListener('pointerup', onEnd);
+  window.addEventListener('pointercancel', onEnd);
 }
 
 /* ───────── 시작 ───────── */
