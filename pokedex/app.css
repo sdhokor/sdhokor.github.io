@@ -1455,8 +1455,9 @@ body.toast-on .fab-top{opacity:0; pointer-events:none}
 
 /* ═════════ v13: 플레이 멤버 꾹 눌러 순서 변경 · 선택/교체 애니메이션 (2026-12-31) ═════════ */
 body.slot-drag-active{user-select:none; -webkit-user-select:none; touch-action:none}
-.slots .slot.full{touch-action:pan-y; -webkit-user-select:none; user-select:none; cursor:grab; position:relative; transition:transform .2s var(--ease-out), border-color .2s ease, background-color .2s ease, box-shadow .2s ease}
-.slots .slot.full .nick{user-select:text; -webkit-user-select:text}
+.slots .slot.full{touch-action:pan-y; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; cursor:grab; position:relative; transition:transform .2s var(--ease-out), border-color .2s ease, background-color .2s ease, box-shadow .2s ease}
+.slots .slot.full img, .slots .slot.full .spr{-webkit-user-drag:none; pointer-events:none}
+.slots .slot.full .nick{-webkit-touch-callout:default; user-select:text; -webkit-user-select:text}
 .slots .slot.dragging{
   z-index:30; cursor:grabbing; transition:none !important;
   border-color:var(--accent) !important;

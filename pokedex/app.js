@@ -2854,7 +2854,7 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.3',
+  version: '2.4.4',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
@@ -2914,10 +2914,10 @@ function initV9UI(){
   }, {passive:true});
 }
 
-/* ───────── v13: 플레이 멤버 꾹 눌러 좌우·상하 드래그 순서 변경 ───────── */
+/* ───────── v14: 플레이 멤버 꾹 눌러 순서 변경 (iOS Safari 터치 + 데스크톱 마우스 호환) ───────── */
 function initSlotDrag(){
   const view = $('#view'); if(!view) return;
-  let timer = 0, active = false, suppressClick = false;
+  let timer = 0, active = false, suppressClick = false, mode = '';
   let dragEl = null, dragIdx = -1, targetIdx = -1, pid = null;
   let startX = 0, startY = 0;
 
@@ -2934,7 +2934,7 @@ function initSlotDrag(){
     }
     clearDrop();
     document.body.classList.remove('slot-drag-active');
-    active = false; dragIdx = -1; pid = null;
+    active = false; dragIdx = -1; pid = null; mode = '';
   }
   function findDropSlot(cx, cy){
     const slots = view.querySelectorAll('.slots .slot[data-slot-i]');
@@ -2943,7 +2943,7 @@ function initSlotDrag(){
       const idx = +el.dataset.slotI;
       if(idx === dragIdx) return;
       const r = el.getBoundingClientRect();
-      if(cx >= r.left - 8 && cx <= r.right + 8 && cy >= r.top - 8 && cy <= r.bottom + 8){
+      if(cx >= r.left - 20 && cx <= r.right + 20 && cy >= r.top - 20 && cy <= r.bottom + 20){
         const mx = r.left + r.width / 2, my = r.top + r.height / 2;
         const d = Math.hypot(cx - mx, cy - my);
         if(d < bestD){ bestD = d; best = idx; bestEl = el; }
@@ -2951,53 +2951,40 @@ function initSlotDrag(){
     });
     return { idx: best, el: bestEl };
   }
-
-  view.addEventListener('click', function(e){
-    if(suppressClick){
-      suppressClick = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, true);
-
-  view.addEventListener('pointerdown', function(e){
-    if(e.button && e.button !== 0) return;
-    const slotEl = e.target && e.target.closest ? e.target.closest('.slots .slot.full[data-slot-i]') : null;
-    if(!slotEl) return;
-    if(e.target.closest && e.target.closest('.nick, .rm, .sh-tgl')) return;
+  function startHold(slotEl, cx, cy, m, pointerId){
+    cleanup();
     dragEl = slotEl;
     dragIdx = +slotEl.dataset.slotI;
-    pid = e.pointerId;
-    startX = e.clientX; startY = e.clientY;
-    clearTimeout(timer);
+    mode = m;
+    pid = pointerId;
+    startX = cx; startY = cy;
     timer = setTimeout(function(){
       if(!dragEl) return;
       active = true;
       suppressClick = true;
       dragEl.classList.add('dragging');
+      dragEl.style.transform = 'translate3d(0px,-4px,0) scale(1.06)';
       document.body.classList.add('slot-drag-active');
       if(navigator.vibrate) try{ navigator.vibrate(18); }catch(_){}
-    }, 300);
-  });
-
-  window.addEventListener('pointermove', function(e){
-    if(!dragEl || (pid !== null && e.pointerId !== pid)) return;
-    const dx = e.clientX - startX, dy = e.clientY - startY;
+    }, 200);
+  }
+  function moveDrag(e, cx, cy){
+    if(!dragEl) return;
+    const dx = cx - startX, dy = cy - startY;
     if(!active){
-      if(Math.hypot(dx, dy) > 10){ cleanup(); }
+      if(Math.hypot(dx, dy) > 16){ cleanup(); }
       return;
     }
     if(e.cancelable) e.preventDefault();
-    dragEl.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(1.06)';
-    const hit = findDropSlot(e.clientX, e.clientY);
+    dragEl.style.transform = 'translate3d(' + dx + 'px,' + (dy - 4) + 'px,0) scale(1.06)';
+    const hit = findDropSlot(cx, cy);
     if(hit.idx !== targetIdx){
       clearDrop();
       if(hit.idx >= 0 && hit.el){ hit.el.classList.add('drop-target'); targetIdx = hit.idx; }
     }
-  }, {passive:false});
-
-  function onEnd(e){
-    if(!dragEl || (pid !== null && e.pointerId !== pid)) return;
+  }
+  function finishDrag(){
+    if(!dragEl) return;
     const wasActive = active;
     const fromIdx = dragIdx, toIdx = targetIdx;
     cleanup();
@@ -3013,11 +3000,67 @@ function initSlotDrag(){
       toast((fromIdx + 1) + '번 ↔ ' + (toIdx + 1) + '번 순서 변경');
     }
     if(wasActive){
-      setTimeout(function(){ suppressClick = false; }, 120);
+      setTimeout(function(){ suppressClick = false; }, 180);
     }
   }
-  window.addEventListener('pointerup', onEnd);
-  window.addEventListener('pointercancel', onEnd);
+
+  function validSlotTarget(target){
+    const slotEl = target && target.closest ? target.closest('.slots .slot.full[data-slot-i]') : null;
+    if(!slotEl) return null;
+    if(target.closest && target.closest('.nick, .rm, .sh-tgl')) return null;
+    return slotEl;
+  }
+
+  view.addEventListener('click', function(e){
+    if(suppressClick){
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  view.addEventListener('contextmenu', function(e){
+    if(validSlotTarget(e.target)){ e.preventDefault(); }
+  });
+
+  /* 터치(iOS Safari 핵심) */
+  view.addEventListener('touchstart', function(e){
+    if(!e.touches || e.touches.length !== 1) return;
+    const slotEl = validSlotTarget(e.target);
+    if(!slotEl) return;
+    const t = e.touches[0];
+    startHold(slotEl, t.clientX, t.clientY, 'touch', t.identifier);
+  }, {passive:true});
+
+  window.addEventListener('touchmove', function(e){
+    if(mode !== 'touch' || !e.touches || !e.touches.length) return;
+    const t = e.touches[0];
+    moveDrag(e, t.clientX, t.clientY);
+  }, {passive:false});
+
+  window.addEventListener('touchend', function(){
+    if(mode === 'touch') finishDrag();
+  });
+  window.addEventListener('touchcancel', function(){
+    if(mode === 'touch') cleanup();
+  });
+
+  /* 마우스(데스크톱) */
+  view.addEventListener('mousedown', function(e){
+    if(e.button !== 0 || mode === 'touch') return;
+    const slotEl = validSlotTarget(e.target);
+    if(!slotEl) return;
+    startHold(slotEl, e.clientX, e.clientY, 'mouse', 0);
+  });
+
+  window.addEventListener('mousemove', function(e){
+    if(mode !== 'mouse') return;
+    moveDrag(e, e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mouseup', function(){
+    if(mode === 'mouse') finishDrag();
+  });
 }
 
 /* ───────── 시작 ───────── */
