@@ -368,10 +368,12 @@ function samePartyIds(a, b){
   }
   return true;
 }
+const HOF_IS_PLAY = {R:true, S:true, V:true};   /* 레드·은·바이올렛: 명예의 전당 멤버 = 플레이 멤버 */
 function loadHof(code){
   const init = HOF_INIT[code] || {tid:'', date:'', clear:false, memo:'', party:[]};
-  const st = {tid:String(init.tid || ''), date:String(init.date || ''), clear:!!init.clear, memo:String(init.memo || ''), party:normParty(init.party)};
-  let claimed = false;
+  const initParty = normParty(init.party);
+  const st = {tid:String(init.tid || ''), date:String(init.date || ''), clear:!!init.clear, memo:String(init.memo || ''), party:initParty.slice()};
+  let claimed = !!HOF_IS_PLAY[code];
   const v = lsGet('pk.hof.' + code);
   if(v){
     try{
@@ -382,8 +384,11 @@ function loadHof(code){
         if('clear' in o) st.clear = !!o.clear;
         if('memo' in o) st.memo = String(o.memo == null ? '' : o.memo);
         if(Array.isArray(o.party)) st.party = normParty(o.party);
-        if(typeof o.puser === 'boolean') claimed = o.puser;
-        else claimed = !samePartyIds(st.party, normParty(init.party));   /* 예전 저장값 호환: 시드와 다르면 직접 고른 파티 */
+        if(typeof o.puser === 'boolean'){
+          claimed = o.puser || (!!HOF_IS_PLAY[code] && samePartyIds(st.party, initParty));
+        }else{
+          claimed = !!HOF_IS_PLAY[code] || !samePartyIds(st.party, initParty);   /* 예전 저장값 호환: 시드와 다르면 직접 고른 파티 */
+        }
       }
     }catch(e){}
   }
@@ -2838,7 +2843,7 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.1',
+  version: '2.4.2',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
