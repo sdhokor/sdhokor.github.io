@@ -69,7 +69,7 @@ a{color:inherit;text-decoration:none}
 img{max-width:100%}
 ul,ol{margin:0;padding:0}
 .wrap{width:100%;max-width:var(--max);margin:0 auto;padding:0 var(--gutter)}
-.num,.tabnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.num,.tabnum,[data-count]{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 
 /* ── 머리 ───────────────────────────────────────────────────── */
 .header{
@@ -81,27 +81,39 @@ ul,ol{margin:0;padding:0}
   transition:box-shadow .25s var(--ease-out),border-color .25s ease;
 }
 .header.is-scrolled{box-shadow:0 14px 32px -28px rgba(19,18,16,.45);border-color:#CFC6B6}
+.scroll-progress{
+  position:absolute;left:0;right:0;bottom:-1px;height:2px;z-index:2;
+  background:linear-gradient(90deg,var(--terra-deep),var(--terra));
+  transform:scaleX(0);transform-origin:0 50%;pointer-events:none;
+  will-change:transform;
+}
 .header .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;height:70px}
 .brand{display:flex;align-items:center;min-width:0}
 .brand img{height:31px;width:auto;display:block}
-.nav{display:flex;align-items:center;gap:24px}
+.nav{position:relative;display:flex;align-items:center;gap:24px}
 .nav a:not(.tel){
-  position:relative;padding:7px 0;
+  padding:7px 0;
   font-size:14px;font-weight:600;color:var(--ink-soft);letter-spacing:-0.01em;
   transition:color .18s ease;
 }
-.nav a:not(.tel)::after{
-  content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--terra);
-  transform:scaleX(0);transform-origin:left center;
-  transition:transform .25s var(--ease-out);
-}
 .nav a.is-active{color:var(--ink)}
-.nav a.is-active::after{transform:scaleX(1)}
+.nav-ind{
+  position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--terra);
+  transform:translateX(0);opacity:0;pointer-events:none;
+  transition:transform .4s var(--ease-out),width .4s var(--ease-out),opacity .25s ease;
+}
+.nav-ind.is-on{opacity:1}
 .nav .tel{
+  position:relative;overflow:hidden;
   background:var(--ink);color:var(--paper);
   border-radius:2px;padding:9px 16px;
   font-size:13.5px;font-weight:600;letter-spacing:.01em;white-space:nowrap;
   transition:background-color .18s ease,transform .16s var(--ease-out);
+}
+.nav .tel::after{
+  content:"";position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);
+  transform:translateX(-160%) skewX(-14deg);opacity:0;
 }
 .nav-toggle{
   display:none;width:42px;height:42px;border:0;background:transparent;padding:0;
@@ -118,8 +130,8 @@ ul,ol{margin:0;padding:0}
 .mobile-nav{display:none}
 @media (hover:hover) and (pointer:fine){
   .nav a:not(.tel):hover{color:var(--ink)}
-  .nav a:not(.tel):hover::after{transform:scaleX(1)}
   .nav .tel:hover{background:var(--terra)}
+  .nav .tel:hover::after{animation:sweep .8s var(--ease-out) both}
 }
 .nav .tel:active{transform:scale(.97)}
 
@@ -144,9 +156,14 @@ ul,ol{margin:0;padding:0}
 /* ── 표제 ───────────────────────────────────────────────────── */
 .hero{padding-block:clamp(24px,3vw,42px) clamp(48px,5.5vw,76px)}
 .hero-meta{
+  position:relative;
   display:flex;align-items:center;justify-content:space-between;gap:16px;
-  border-top:1px solid var(--ink);padding-top:14px;
+  padding-top:15px;
   margin-bottom:clamp(34px,5vw,60px);
+}
+.hero-meta::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--ink);
+  transform-origin:left center;
 }
 .eyebrow{font-size:13px;font-weight:600;letter-spacing:.01em;color:var(--terra-deep)}
 .eyebrow::after{content:"";display:inline-block;width:34px;height:1px;background:currentColor;vertical-align:middle;margin-left:12px;opacity:.5}
@@ -176,14 +193,29 @@ h1 em{font-style:normal;color:var(--terra)}
 .contact{border-top:1px solid var(--ink);padding-top:14px}
 .contact-label{font-size:12px;font-weight:600;letter-spacing:.09em;color:var(--terra-deep)}
 .tel-bar{
+  position:relative;overflow:hidden;isolation:isolate;
   display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
   margin-top:12px;background:var(--ink);color:var(--paper);
   border-radius:2px;padding:16px 20px;
-  transition:background-color .2s ease,transform .16s var(--ease-out);
+  transition:background-color .2s ease,transform .16s var(--ease-out),box-shadow .3s var(--ease-out);
 }
 .tel-bar b{font-size:clamp(23px,2.3vw,31px);font-weight:800;letter-spacing:-0.015em;line-height:1.2}
+.tel-bar::after{
+  content:"";position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;z-index:1;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.2),transparent);
+  transform:translateX(-160%) skewX(-14deg);opacity:0;
+}
 .tel-bar:active{transform:scale(.99)}
-@media (hover:hover) and (pointer:fine){.tel-bar:hover{background:#26231F}}
+@media (hover:hover) and (pointer:fine){
+  .tel-bar:hover{background:#26231F;transform:translateY(-2px);box-shadow:0 18px 34px -22px rgba(19,18,16,.6)}
+  .tel-bar:hover::after{animation:sweep .9s var(--ease-out) both}
+  .tel-bar:hover b{color:#fff}
+}
+@keyframes sweep{
+  0%{transform:translateX(-160%) skewX(-14deg);opacity:0}
+  18%{opacity:1}
+  100%{transform:translateX(340%) skewX(-14deg);opacity:0}
+}
 .qr-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
 .qr-card{
   display:block;text-align:center;padding-top:12px;border-top:1px solid var(--line);
@@ -245,10 +277,17 @@ h1 em{font-style:normal;color:var(--terra)}
 .band--cream{background:var(--paper)}
 .band--ink{background:var(--ink);color:#E6DFD3}
 .sec-head{
+  position:relative;
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 48px;align-items:end;
-  border-top:2px solid var(--ink);padding-top:20px;
+  border-top:2px solid transparent;padding-top:20px;
   margin-bottom:clamp(34px,4.6vw,54px);
 }
+.sec-head::before{
+  content:"";position:absolute;left:0;right:0;top:-2px;height:2px;background:var(--ink);
+  transform-origin:left center;
+}
+.js .sec-head::before{transform:scaleX(0);transition:transform 1.2s var(--ease-out) .05s}
+.js .sec-head.is-in::before{transform:scaleX(1)}
 .sec-head h2{font-size:clamp(28px,3.5vw,44px);line-height:1.22;letter-spacing:-0.035em}
 .sec-sub{margin-top:16px;font-size:clamp(15.5px,1.15vw,16.5px);line-height:1.85;color:var(--muted);max-width:46em}
 .sec-sub b{color:var(--ink-soft);font-weight:600}
@@ -256,7 +295,8 @@ h1 em{font-style:normal;color:var(--terra)}
 .sec-head .tag{display:block;font-size:12.5px;font-weight:600;letter-spacing:.05em;color:var(--muted);white-space:nowrap}
 .sec-head .tagbox .tag-sub{display:block;margin-top:5px;font-size:12px;font-weight:600;color:var(--terra-deep);white-space:nowrap}
 .sec-head > .tag{text-align:right;padding-bottom:4px}
-.band--ink .sec-head{border-top-color:#E6DFD3}
+.band--ink .sec-head{border-top-color:transparent}
+.band--ink .sec-head::before{background:#E6DFD3}
 .band--ink .sec-head h2{color:#fff}
 .band--ink .sec-sub{color:#B7AFA2}
 .band--ink .sec-head .tag{color:#B7AFA2}
@@ -271,16 +311,23 @@ h1 em{font-style:normal;color:var(--terra)}
 .sheet-head h3{font-size:clamp(19px,1.5vw,22px);letter-spacing:-0.02em;line-height:1.35}
 .sheet-head h3 span{font-size:12.5px;font-weight:600;color:var(--terra-deep);letter-spacing:.03em;margin-left:6px;white-space:nowrap}
 .sheet + .sheet{margin-top:clamp(34px,4vw,48px)}
-.filter{display:flex;flex-wrap:wrap;gap:2px 22px;margin:12px 0 2px}
+.filter{position:relative;display:flex;flex-wrap:wrap;gap:2px 22px;margin:12px 0 2px}
+.filter-ind,.filter-ind-bg{
+  position:absolute;left:0;width:0;transform:translateX(0);pointer-events:none;
+  transition:transform .36s var(--ease-out),width .36s var(--ease-out);
+}
+.filter-ind{bottom:0;height:2px;background:var(--terra);z-index:2}
+.filter-ind-bg{top:0;bottom:0;background:rgba(176,69,29,.05);z-index:0}
 .filter-btn{
+  position:relative;z-index:1;
   appearance:none;background:none;border:0;border-bottom:2px solid transparent;
   padding:7px 0 8px;font:inherit;font-size:13.5px;font-weight:600;color:var(--muted);
   cursor:pointer;letter-spacing:0;line-height:1.4;
-  transition:color .18s ease,border-color .18s ease,transform .16s var(--ease-out);
+  transition:color .18s ease,transform .16s var(--ease-out);
 }
 .filter-btn:active{transform:scale(.97)}
-.filter-btn .cnt{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:4px;font-variant-numeric:tabular-nums}
-.filter-btn.is-active{color:var(--ink);border-color:var(--terra)}
+.filter-btn .cnt{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:4px;font-variant-numeric:tabular-nums;transition:color .2s ease}
+.filter-btn.is-active{color:var(--ink)}
 .filter-btn.is-active .cnt{color:var(--terra-deep)}
 @media (hover:hover) and (pointer:fine){.filter-btn:hover{color:var(--ink)}}
 table{width:100%;border-collapse:collapse;margin-top:14px;font-size:15px}
@@ -298,8 +345,8 @@ td .sub{display:block;font-size:12px;color:var(--muted);margin-top:3px;font-weig
 th.tabnum,td.tabnum{padding-right:0}
 .footnote{margin-top:18px;font-size:12.5px;line-height:1.75;color:var(--muted)}
 .footnote a{color:var(--terra-deep);text-decoration:underline;text-underline-offset:3px}
-@keyframes rowIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-tbody.filtering tr:not([hidden]){animation:rowIn .24s var(--ease-out) both}
+@keyframes rowIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+tbody.filtering tr:not([hidden]){animation:rowIn .38s var(--ease-out) both;animation-delay:calc(var(--ri,0) * 34ms)}
 
 /* 수능 성적 목록 */
 .score-list{list-style:none}
@@ -328,6 +375,13 @@ tbody.filtering tr:not([hidden]){animation:rowIn .24s var(--ease-out) both}
 .js .leap-chart .bar{transform:scaleY(0);transition:transform .9s var(--ease-out)}
 .js .leap-chart .bar-before{transition-delay:.05s}
 .js .leap-chart .bar-after{transition-delay:.22s}
+.js .leap-chart .draw{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1s var(--ease-out)}
+.js .leap-chart .grid-line{transition-duration:.7s;transition-delay:.02s}
+.js .leap-chart .grid-line.g2{transition-delay:.1s}
+.js .leap-chart .axis-line{transition-duration:.95s;transition-delay:.08s}
+.js .leap-chart .arrow-line{transition-duration:.7s;transition-delay:.62s;opacity:0}
+.js .leap-card.is-in .leap-chart .draw{stroke-dashoffset:0}
+.js .leap-card.is-in .leap-chart .arrow-line{opacity:1}
 .js .leap-chart text.fade{opacity:0;transition:opacity .55s ease .38s}
 .js .leap-card.is-in .leap-chart .bar{transform:scaleY(1)}
 .js .leap-card.is-in .leap-chart text.fade{opacity:1}
@@ -359,12 +413,30 @@ tbody.filtering tr:not([hidden]){animation:rowIn .24s var(--ease-out) both}
 
 /* ── 수업 방식 ─────────────────────────────────────────────── */
 .method{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(32px,4.2vw,60px);margin-top:6px}
-.step{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;padding:26px 0;border-top:1px solid var(--line)}
-.step .n{font-size:clamp(20px,1.8vw,26px);font-weight:800;color:var(--terra);letter-spacing:-0.02em;line-height:1.1;padding-top:2px;font-variant-numeric:tabular-nums}
+.step{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;padding:26px 0 26px 22px;border-top:1px solid var(--line)}
+.step-rail{
+  position:absolute;left:0;top:0;bottom:0;width:2px;overflow:hidden;pointer-events:none;
+  background:var(--line);
+}
+.step-rail::after{
+  content:"";position:absolute;left:0;top:0;width:100%;height:100%;
+  background:var(--terra);transform-origin:top center;transform:scaleY(var(--p,0));
+}
+.step::after{
+  content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:var(--terra);
+  transform-origin:left center;transform:scaleX(var(--p,0));pointer-events:none;
+}
+.js .step .n{color:#BEB3A0;transition:color .35s ease}
+.js .step.is-active .n{color:var(--terra)}
+.step .n{font-size:clamp(20px,1.8vw,26px);font-weight:800;letter-spacing:-0.02em;line-height:1.1;padding-top:2px;font-variant-numeric:tabular-nums}
 .step h3{font-size:18px;line-height:1.48;letter-spacing:-0.022em}
 .step p{margin-top:8px;font-size:15px;line-height:1.82;color:var(--ink-soft)}
+.step > div{will-change:transform}
 @media (min-width:961px){
   .step:nth-child(1),.step:nth-child(2){border-top:0;padding-top:6px}
+}
+@media (prefers-reduced-motion:reduce){
+  .step > div{transform:none!important}
 }
 .material{
   margin-top:clamp(40px,5vw,64px);background:var(--terra-deep);color:var(--paper);
@@ -459,12 +531,21 @@ details[open] summary .plus{transform:rotate(45deg)}
 details[open] summary .plus::before,details[open] summary .plus::after{background:var(--terra)}
 details[open] summary{color:var(--terra-deep)}
 @media (hover:hover) and (pointer:fine){summary:hover{color:var(--terra-deep)}}
-.answer{padding:0 0 28px 40px;font-size:15px;line-height:1.86;color:var(--ink-soft);max-width:54em}
+.answer{padding:0 0 0 40px;font-size:15px;line-height:1.86;color:var(--ink-soft);max-width:54em}
+.answer > :last-child{margin-bottom:28px}
 .answer p+p{margin-top:10px}
 .answer b{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
 .answer a{color:var(--terra-deep);text-decoration:underline;text-underline-offset:3px}
-.js details[open] .answer{animation:answerIn .3s var(--ease-out) both}
-@keyframes answerIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+.faq-panel{display:block}
+.js .faq-panel{
+  display:grid;grid-template-rows:0fr;opacity:0;
+  transition:grid-template-rows .38s var(--ease-out),opacity .3s ease;
+}
+.js .faq-panel > .answer{overflow:hidden;min-height:0}
+.js details[open] .faq-panel{grid-template-rows:1fr;opacity:1}
+.js details[open].is-closing .faq-panel{grid-template-rows:0fr;opacity:0;transition:grid-template-rows .3s var(--ease-out),opacity .24s ease}
+details[open].is-closing summary .plus{transform:rotate(0)}
+details[open].is-closing summary{color:var(--ink-soft)}
 
 /* ── 바닥 ──────────────────────────────────────────────────── */
 .footer{background:var(--ink);color:#A39B8E;padding:clamp(48px,6vw,72px) 0 40px}
@@ -480,22 +561,51 @@ details[open] summary{color:var(--terra-deep)}
   font-size:12px;color:#857E73;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;line-height:1.8;
 }
 
-/* ── 스크롤 리빌 (JS가 있을 때만) ───────────────────────────── */
+/* ── 스크롤 리빌·키네틱 표제 (JS가 있을 때만) ─────────────── */
 .js [data-reveal]{
   opacity:0;transform:translateY(16px);
   transition:opacity .65s var(--ease-out),transform .65s var(--ease-out);
   transition-delay:calc(var(--d,0) * 80ms);
 }
 .js [data-reveal].is-in{opacity:1;transform:none}
-.js .hero h1{animation:riseIn .8s var(--ease-out) both}
-.js .hero-body > :nth-child(1){animation:riseIn .8s .08s var(--ease-out) both}
-.js .hero-body > :nth-child(2){animation:riseIn .8s .16s var(--ease-out) both}
-@keyframes riseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.hero .h1-line{display:block}
+.hero .h1-in{display:block}
+.js .hero-meta::before{animation:lineDraw 1.2s var(--ease-out) both .06s}
+.js .hero .eyebrow{animation:heroFade .8s var(--ease-out) both .28s}
+.js .hero .h1-line{overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}
+.js .hero .h1-in{transform:translateY(112%);animation:maskUp 1.05s cubic-bezier(0.22,1,0.36,1) both}
+.js .hero .h1-line:nth-child(1) .h1-in{animation-delay:.14s}
+.js .hero .h1-line:nth-child(2) .h1-in{animation-delay:.27s}
+.js .hero-lead{animation:heroRise .95s cubic-bezier(0.22,1,0.36,1) both .48s}
+.js .hero-body .contact{animation:heroRise .95s cubic-bezier(0.22,1,0.36,1) both .6s}
+.js .hero-body .mapfig{animation:heroRise .95s cubic-bezier(0.22,1,0.36,1) both .72s}
+.js .qr-row .qr-card{animation:heroFade .7s var(--ease-out) both}
+.js .qr-row .qr-card:nth-child(1){animation-delay:.76s}
+.js .qr-row .qr-card:nth-child(2){animation-delay:.84s}
+.js .qr-row .qr-card:nth-child(3){animation-delay:.92s}
+@keyframes maskUp{from{transform:translateY(112%)}to{transform:translateY(0)}}
+@keyframes heroRise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+@keyframes heroFade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes lineDraw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* ── 포인터 스포트라이트 (데스크톱 hover 기기만) ─────────────── */
+@media (hover:hover) and (pointer:fine){
+  [data-spot]{position:relative;overflow:hidden}
+  [data-spot]::after{
+    content:"";position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;
+    transition:opacity .5s ease;
+    background:radial-gradient(520px circle at var(--mx,50%) var(--my,50%),var(--spot-color,rgba(255,255,255,.08)) 0%,transparent 62%);
+  }
+  [data-spot].is-spot::after{opacity:1}
+  .stats{--spot-color:rgba(255,255,255,.07)}
+  .material{--spot-color:rgba(255,236,220,.13)}
+  .leap-card{--spot-color:rgba(176,69,29,.06)}
+}
 
 /* ── 인쇄·PDF ───────────────────────────────────────────────── */
 @media print{
   .header{position:static}
-  .nav-toggle,.mobile-nav{display:none!important}
+  .nav-toggle,.mobile-nav,.scroll-progress,.nav-ind,.filter-ind,.filter-ind-bg,.step-rail,.step::after{display:none!important}
   .band{padding-top:44px;padding-bottom:44px}
   .hero{padding-top:24px;padding-bottom:40px}
   .sec-head{break-after:avoid;break-inside:avoid}
@@ -506,8 +616,13 @@ details[open] summary{color:var(--terra-deep)}
   summary .plus{display:none}
   .js [data-reveal],.js [data-reveal].is-in{opacity:1!important;transform:none!important;transition:none!important}
   .js .leap-chart .bar{transform:none!important}
+  .js .leap-chart .draw{stroke-dashoffset:0!important;opacity:1!important;transition:none!important}
   .js .leap-chart text.fade{opacity:1!important}
-  .js .hero h1,.js .hero-body > *{animation:none!important}
+  .js .hero .h1-in{animation:none!important;transform:none!important}
+  .js .hero-lead,.js .hero-body .contact,.js .hero-body .mapfig,.js .qr-row .qr-card,.js .hero .eyebrow{animation:none!important;opacity:1!important;transform:none!important}
+  .js .hero-meta::before,.js .sec-head::before{animation:none!important;transform:none!important}
+  .js .faq-panel{grid-template-rows:1fr!important;opacity:1!important}
+  [data-spot]::after{display:none!important}
 }
 
 /* ── 반응형 ────────────────────────────────────────────────── */
@@ -581,8 +696,16 @@ details[open] summary{color:var(--terra-deep)}
   }
   .js [data-reveal]{opacity:1!important;transform:none!important}
   .js .leap-chart .bar{transform:none!important}
+  .js .leap-chart .draw{stroke-dashoffset:0!important;opacity:1!important}
   .js .leap-chart text.fade{opacity:1!important}
-  .js .hero h1,.js .hero-body > *{animation:none!important}
+  .js .hero .h1-in,.js .hero-lead,.js .hero-body .contact,.js .hero-body .mapfig,.js .qr-row .qr-card,.js .hero .eyebrow{animation:none!important;opacity:1!important;transform:none!important}
+  .js .hero-meta::before,.js .sec-head::before{animation:none!important;transform:none!important;transition:none!important}
+  .js .faq-panel{grid-template-rows:1fr!important;opacity:1!important}
+  .js .step .n{color:var(--terra)}
+  .scroll-progress{transition:none}
+  [data-spot]::after{display:none!important}
+  .tel-bar:hover,.nav .tel:hover{transform:none!important}
+  .tel-bar:hover::after,.nav .tel:hover::after{animation:none!important}
 }
 </style>
 <script>document.documentElement.classList.add('js');</script>
@@ -590,6 +713,7 @@ details[open] summary{color:var(--terra-deep)}
 <body id="top">
 
 <header class="header" id="site-header">
+  <div class="scroll-progress" aria-hidden="true"></div>
   <div class="wrap">
     <a class="brand" href="#top" aria-label="신동호국어연구소">
       <img src="assets/logo.png" alt="신동호국어연구소" width="146" height="30">
@@ -605,6 +729,7 @@ details[open] summary{color:var(--terra-deep)}
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="메뉴 열기">
         <span></span><span></span>
       </button>
+      <span class="nav-ind" aria-hidden="true"></span>
     </nav>
   </div>
   <div class="mobile-nav" id="mobile-nav">
@@ -626,7 +751,7 @@ details[open] summary{color:var(--terra-deep)}
     <div class="hero-meta">
       <p class="eyebrow">대일외고 국어 · 성북 학림학원</p>
     </div>
-    <h1>검증된 <em>출제 요소</em>를 익혀<br class="br-wide"> 문제를 분석하는 <em>안목</em>이 생기는 수업</h1>
+    <h1><span class="h1-line"><span class="h1-in">검증된 <em>출제 요소</em>를 익혀</span></span><span class="h1-line"><span class="h1-in"> 문제를 분석하는 <em>안목</em>이 생기는 수업</span></span></h1>
 
     <div class="hero-body">
       <div class="hero-lead">
@@ -681,12 +806,12 @@ details[open] summary{color:var(--terra-deep)}
   </section>
 
   <!-- ── 핵심 기록 ─────────────────────────────────────────── -->
-  <section class="stats" aria-label="핵심 기록">
+  <section class="stats" aria-label="핵심 기록" data-spot>
     <div class="wrap">
       <p class="stats-lab"><b>2026년 12월 기준</b></p>
       <div class="stats-grid">
         <div class="rec" data-reveal style="--d:0">
-          <p class="k num">2년 연속<small>전교 1등</small></p>
+          <p class="k num"><span data-count>2</span>년 연속<small>전교 1등</small></p>
           <p class="v">대일외고 1학년 2학기 기말고사<br>2025학년도 42기 · 2026학년도 43기</p>
         </div>
         <div class="rec" data-reveal style="--d:1">
@@ -694,7 +819,7 @@ details[open] summary{color:var(--terra-deep)}
           <p class="v">2025·2026학년도 내신<br>석차 1번, 100점 만점 포함</p>
         </div>
         <div class="rec" data-reveal style="--d:2">
-          <p class="k num">139<small>표준점수</small></p>
+          <p class="k num"><span data-count>139</span><small>표준점수</small></p>
           <p class="v">2026학년도 수능 국어 최고 표준점수<br>수능 국어 1등급 배출</p>
         </div>
       </div>
@@ -726,6 +851,8 @@ details[open] summary{color:var(--terra-deep)}
             <h3>내신 <span>석차 9위 이내</span></h3>
           </div>
           <div class="filter" role="group" aria-label="기수별 내신 실적">
+            <span class="filter-ind-bg" aria-hidden="true"></span>
+            <span class="filter-ind" aria-hidden="true"></span>
             <button type="button" class="filter-btn is-active" data-gen="all" aria-pressed="true" aria-controls="score-table">전체<span class="cnt">12</span></button>
             <button type="button" class="filter-btn" data-gen="41" aria-pressed="false" aria-controls="score-table">41기<span class="cnt">5</span></button>
             <button type="button" class="filter-btn" data-gen="42" aria-pressed="false" aria-controls="score-table">42기<span class="cnt">2</span></button>
@@ -887,10 +1014,10 @@ details[open] summary{color:var(--terra-deep)}
       <section class="leap" aria-labelledby="leap-title">
         <h2 id="leap-title" data-reveal>상위권만 듣는 수업?</h2>
         <p class="sec-sub" data-reveal style="--d:1">수강과 비수강의 차이를 확인하세요. 비수강 기간 대비 수강 기간 점수가 폭발적으로 상승한 사례를 소개합니다. 강의와 자료만 바뀌어도 내 성적이 달라집니다.</p>
-        <div class="leap-card" data-reveal style="--d:2">
+        <div class="leap-card" data-reveal style="--d:2" data-spot>
           <div class="leap-top">
             <span class="leap-who">대일외고 43기 · *** 학생</span>
-            <span class="leap-badge">백분위 17.1 → 87.5 · 70.4 상승</span>
+            <span class="leap-badge">백분위 <span data-count>17.1</span> → <span data-count>87.5</span> · <span data-count>70.4</span> 상승</span>
           </div>
           <figure class="leap-chart">
             <svg viewBox="0 0 720 256" role="img" aria-label="백분위 17.1에서 87.5로 70.4포인트 상승한 막대 그래프">
@@ -900,19 +1027,19 @@ details[open] summary{color:var(--terra-deep)}
                 </marker>
               </defs>
               <text x="80" y="16" text-anchor="end" font-size="13" font-weight="600" fill="#6C655B">백분위</text>
-              <line x1="90" y1="44" x2="688" y2="44" stroke="#EAE5DA" stroke-width="1"/>
-              <line x1="90" y1="132" x2="688" y2="132" stroke="#EAE5DA" stroke-width="1"/>
-              <line x1="90" y1="220" x2="688" y2="220" stroke="#C9C0AE" stroke-width="1.5"/>
+              <line class="draw grid-line" pathLength="1" x1="90" y1="44" x2="688" y2="44" stroke="#EAE5DA" stroke-width="1"/>
+              <line class="draw grid-line g2" pathLength="1" x1="90" y1="132" x2="688" y2="132" stroke="#EAE5DA" stroke-width="1"/>
+              <line class="draw axis-line" pathLength="1" x1="90" y1="220" x2="688" y2="220" stroke="#C9C0AE" stroke-width="1.5"/>
               <text x="80" y="49" text-anchor="end" font-size="15" fill="#6C655B">100</text>
               <text x="80" y="137" text-anchor="end" font-size="15" fill="#6C655B">50</text>
               <text x="80" y="225" text-anchor="end" font-size="15" fill="#6C655B">0</text>
               <rect class="bar bar-before" x="120" y="190" width="120" height="30" rx="2" fill="#C9BEAC"/>
               <rect class="bar bar-after" x="480" y="66" width="120" height="154" rx="2" fill="#B0451D"/>
-              <text class="fade" x="180" y="178" text-anchor="middle" font-size="34" font-weight="800" fill="#3B3731">17.1</text>
-              <text class="fade" x="540" y="54" text-anchor="middle" font-size="34" font-weight="800" fill="#B0451D">87.5</text>
-              <path d="M240 186 C 310 182, 400 132, 470 76" fill="none" stroke="#B0451D" stroke-width="3.5" stroke-linecap="round" marker-end="url(#leapArrow)"/>
+              <text class="fade" data-count x="180" y="178" text-anchor="middle" font-size="34" font-weight="800" fill="#3B3731">17.1</text>
+              <text class="fade" data-count x="540" y="54" text-anchor="middle" font-size="34" font-weight="800" fill="#B0451D">87.5</text>
+              <path class="draw arrow-line" pathLength="1" d="M240 186 C 310 182, 400 132, 470 76" fill="none" stroke="#B0451D" stroke-width="3.5" stroke-linecap="round" marker-end="url(#leapArrow)"/>
               <rect x="304" y="114" width="112" height="32" rx="16" fill="#F3E3D6"/>
-              <text class="fade" x="360" y="136" text-anchor="middle" font-size="20" font-weight="800" fill="#B0451D">+70.4</text>
+              <text class="fade" data-count x="360" y="136" text-anchor="middle" font-size="20" font-weight="800" fill="#B0451D">+70.4</text>
             </svg>
             <figcaption class="leap-caps">
               <div class="cap before"><b>1학년 1학기 기말</b><span>213등 / 257명 · 비수강</span></div>
@@ -951,9 +1078,9 @@ details[open] summary{color:var(--terra-deep)}
           <h3>문학 12편 가운데 9편이 범위 밖이었습니다</h3>
           <p class="meta">공통국어2 · 선택형 30문항 100점 · 2026년 12월 4일 시행</p>
           <ul class="facts">
-            <li>범위 밖 작품 비중이 중간고사 <b>56%</b>에서 기말 <b>75%</b>로 올랐습니다.</li>
-            <li>지문과 보기 글자 수가 <b>21,835자</b>로 중간고사(16,126자)의 <b>1.35배</b>였습니다.</li>
-            <li>100점 가운데 <b>70.6점</b>이 범위 밖 작품과 지문에 걸린 문항이었습니다.</li>
+            <li>범위 밖 작품 비중이 중간고사 <b>56%</b>에서 기말 <b><span data-count>75</span>%</b>로 올랐습니다.</li>
+            <li>지문과 보기 글자 수가 <b><span data-count>21,835</span>자</b>로 중간고사(16,126자)의 <b>1.35배</b>였습니다.</li>
+            <li>100점 가운데 <b><span data-count>70.6</span>점</b>이 범위 밖 작품과 지문에 걸린 문항이었습니다.</li>
             <li>지문만으로 풀 수 없고 문학사 지식이 필요한 문항이 <b>3문항 9.6점</b> 나왔습니다.</li>
             <li>'적절하지 않은 것'을 고르는 문학 문항 10개 가운데 <b>8개</b>의 정답이 '모두'·'~와 달리'·'~라면, ~는' 꼴이었습니다. 중간고사는 12개 가운데 4개였습니다.</li>
           </ul>
@@ -990,6 +1117,7 @@ details[open] summary{color:var(--terra-deep)}
 
       <div class="method">
         <div class="step" data-reveal style="--d:0">
+          <span class="step-rail" aria-hidden="true"></span>
           <span class="n">01</span>
           <div>
             <h3>기출 전수 분석</h3>
@@ -997,6 +1125,7 @@ details[open] summary{color:var(--terra-deep)}
           </div>
         </div>
         <div class="step" data-reveal style="--d:1">
+          <span class="step-rail" aria-hidden="true"></span>
           <span class="n">02</span>
           <div>
             <h3>범위 밖 대목까지 대비하는 비교불가 콘텐츠</h3>
@@ -1004,6 +1133,7 @@ details[open] summary{color:var(--terra-deep)}
           </div>
         </div>
         <div class="step" data-reveal style="--d:2">
+          <span class="step-rail" aria-hidden="true"></span>
           <span class="n">03</span>
           <div>
             <h3>선지 판단 훈련</h3>
@@ -1011,6 +1141,7 @@ details[open] summary{color:var(--terra-deep)}
           </div>
         </div>
         <div class="step" data-reveal style="--d:3">
+          <span class="step-rail" aria-hidden="true"></span>
           <span class="n">04</span>
           <div>
             <h3>시험지가 나만의 맞춤형 과제로 변신</h3>
@@ -1019,7 +1150,7 @@ details[open] summary{color:var(--terra-deep)}
         </div>
       </div>
 
-      <div class="material" data-reveal>
+      <div class="material" data-reveal data-spot>
         <div class="mh">
           <h3>신동호국어 시그니처 콘텐츠</h3>
           <span>대일외고 전용 교재 · 시험지</span>
@@ -1178,65 +1309,73 @@ details[open] summary{color:var(--terra-deep)}
       <div class="faq">
         <details open>
           <summary><span class="q">1</span>대일외고 국어 내신은 어떻게 대비하나요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>학교가 공지한 범위를 그대로 외우는 대비로는 부족합니다. 2026학년도 1학년 2학기 기말 공통국어2는 문학 12편 가운데 9편이 범위 밖이었고, 100점 가운데 70.6점이 범위 밖 작품과 지문에 걸린 문항이었습니다.</p>
             <p>그래서 세 가지를 함께 합니다. 첫째, 기출을 문항별 배점과 출처까지 분석합니다. 둘째, 범위 작품의 다른 대목과 다른 기출 대목까지 자료로 준비합니다. 셋째, 시험지의 선지가 어디서 갈리는지 표시하며 판단을 훈련합니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">2</span>범위가 많고 시험 범위 밖 작품까지 나온다는데, 혼자 따라갈 수 있을까요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>학교가 공지한 범위를 그대로 외우는 대비로는 부족합니다. 2026학년도 1학년 2학기 기말 공통국어2는 문학 12편 가운데 9편이 범위 밖이었고, 100점 가운데 70.6점이 범위 밖 작품과 지문에 걸린 문항이었습니다.</p>
             <p>그래서 수업 자료에는 범위 작품의 다른 대목과 다른 기출 대목까지 미리 넣습니다. 2026학년도 2학년 2학기 기말 독서와 작문은 30문항 가운데 20문항에서 같은 출제 요소를 시험 전에 먼저 풀었습니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">3</span>최상위권이 몰린 학교인데, 제로 베이스에서 시작해도 성적이 오를까요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>네. 아무것도 없는 제로 베이스에서 출발해 41·42·43기 모두 전교 1등을 배출했습니다. 2025~2027학년도 수능 국어(언어와 매체) 1등급 배출, 2026학년도와 2027학년도 수시모집 서울대학교 합격까지 나온 실제 결과입니다.</p>
             <p>비수강 기간 1학년 1학기 기말 공통국어1 213등/257명(백분위 17.1)이던 43기 *** 학생은 수강 후 1학년 2학기 기말 공통국어2 32등/256명(백분위 87.5)으로 올랐습니다. 강의와 자료만 바뀌어도 성적이 달라집니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">4</span>수업만 듣고 끝나는 게 아니라, 개인별 약점까지 관리가 되나요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>매주 리트머스 모의고사와 과제의 틀린 문항을 분석해 학생별 맞춤 과제 SIMUL X를 냅니다. e클래스에서는 슬롯 트레이닝으로 취약한 선지 판단을 훈련하고, 주간 학습 리포트에서 리트머스 모의고사·과제 점수와 반 평균·석차 추이·연간 종합 스코어를 확인합니다. 어휘끝 모의고사로 매주 어휘도 점검합니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">5</span>담당 선생님이나 학년마다 출제 스타일이 다르다던데, 그것도 맞춰 주시나요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>네. 선택지를 어절 단위로 나누어 판단 지점(슬롯)을 분석합니다. 출제 담당 선생님에 따라 내부·외부 출제 비중이 다르므로, 담당 선생님의 출제 경향을 분석해 주간 과제에 바로 반영합니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">6</span>수능 국어도 가르치나요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>1, 2학년 시기에는 내신 대비가 목적이지만, 대일외고는 내신을 준비하는 과정에서 수능도 함께 훈련하게끔 커리큘럼이 설계돼 있습니다. 외부 연계 비중이 크기 때문입니다. 고3은 12월 말부터 2월까지 수능 중심으로 공부하고, 3월부터는 내신 중심으로 수업합니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">7</span>예비고1(44기)인데 입학 전 겨울방학부터 꼭 시작해야 할까요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <p>네. 1학기와 2학기 전교 1등을 한 학생들은 모두 1~2월 겨울방학 과정부터 시작해, 입학 전에 외부 연계 훈련과 출제 빈도에 따른 문법 개념 정리를 끝냈습니다.</p>
+            </div>
           </div>
         </details>
 
         <details>
           <summary><span class="q">8</span>e클래스는 어떻게 이용하나요?<span class="plus" aria-hidden="true"></span></summary>
-          <div class="answer">
+          <div class="faq-panel"><div class="answer">
             <div class="faq-qr-row">
               <p>수강생의 구글 계정을 사전에 인증하여 수강생 본인과 학부모님만 입장 가능합니다. QR을 통해 미리 체험하실 수 있습니다.</p>
               <figure class="faq-qr">
                 <img src="assets/qr-eclass.png" alt="e클래스 https://sdhokor.github.io/eclass QR 코드" width="112" height="112">
                 <figcaption>https://sdhokor.github.io/eclass</figcaption>
               </figure>
+            </div>
             </div>
           </div>
         </details>
@@ -1412,16 +1551,17 @@ details[open] summary{color:var(--terra-deep)}
   var doc = document;
   var html = doc.documentElement;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var hoverFine = window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine)').matches;
 
   /* 머리 상태 */
   var header = doc.getElementById('site-header');
   if (header) {
-    var onScroll = function () {
+    var onHead = function () {
       if (window.scrollY > 8) header.classList.add('is-scrolled');
       else header.classList.remove('is-scrolled');
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
+    window.addEventListener('scroll', onHead, { passive: true });
+    onHead();
   }
 
   /* 모바일 메뉴 */
@@ -1467,10 +1607,113 @@ details[open] summary{color:var(--terra-deep)}
     revealEls.forEach(function (el) { io.observe(el); });
   }
 
-  /* 내신 표 기수 필터 */
+  /* 숫자 카운트업 */
+  var counterItems = [];
+  function fmtNum(v, dec, comma) {
+    var str = v.toFixed(dec);
+    if (comma) {
+      var parts = str.split('.');
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      str = parts.join('.');
+    }
+    return str;
+  }
+  function lockCounterWidth(item) {
+    if (item.isSvg) return;
+    item.el.style.display = 'inline-block';
+    item.el.style.minWidth = '';
+    if (item.done) return;
+    var w = Math.ceil(item.el.getBoundingClientRect().width);
+    // 원문 텍스트 기준으로 폭 고정 (카운트 중 흔들림 방지)
+    var save = item.el.textContent;
+    item.el.textContent = item.orig;
+    w = Math.ceil(item.el.getBoundingClientRect().width);
+    item.el.textContent = save;
+    item.el.style.minWidth = w + 'px';
+    item.el.style.textAlign = 'left';
+  }
+  function runCounter(item) {
+    if (item.done || item.animating) return;
+    item.animating = true;
+    var dur = 1150;
+    var start = null;
+    var ease = function (t) { return 1 - Math.pow(1 - t, 5); };
+    var tick = function (ts) {
+      if (start === null) start = ts;
+      var t = Math.min(1, (ts - start) / dur);
+      if (t < 1) {
+        item.el.textContent = item.prefix + fmtNum(item.target * ease(t), item.dec, item.comma) + item.suffix;
+        requestAnimationFrame(tick);
+      } else {
+        item.el.textContent = item.orig;
+        item.done = true;
+        item.animating = false;
+      }
+    };
+    item.el.textContent = item.prefix + fmtNum(0, item.dec, item.comma) + item.suffix;
+    requestAnimationFrame(tick);
+  }
+  function setupCounters() {
+    if (reduce) return;
+    var els = [].slice.call(doc.querySelectorAll('[data-count]'));
+    if (!els.length) return;
+    els.forEach(function (el) {
+      var orig = el.textContent;
+      var m = orig.match(/^([^0-9]*)([0-9][0-9,]*(?:\.[0-9]+)?)([\s\S]*)$/);
+      if (!m) return;
+      var numStr = m[2];
+      var dec = (numStr.split('.')[1] || '').length;
+      var item = {
+        el: el,
+        orig: orig,
+        prefix: m[1],
+        suffix: m[3],
+        target: parseFloat(numStr.replace(/,/g, '')),
+        dec: dec,
+        comma: numStr.indexOf(',') >= 0,
+        isSvg: (el.namespaceURI && el.namespaceURI.indexOf('svg') > -1) || el.tagName.toLowerCase() === 'text',
+        done: false,
+        animating: false
+      };
+      lockCounterWidth(item);
+      counterItems.push(item);
+      if ('IntersectionObserver' in window) {
+        var ob = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              runCounter(item);
+              ob.disconnect();
+            }
+          });
+        }, { rootMargin: '0px 0px -5% 0px', threshold: 0.3 });
+        ob.observe(el);
+      } else {
+        runCounter(item);
+      }
+    });
+  }
+  setupCounters();
+
+  /* 내신 표 기수 필터 + 슬라이딩 인디케이터 */
   var filter = doc.querySelector('.filter');
   var rows = [].slice.call(doc.querySelectorAll('#score-table tbody tr'));
+  var fInd = filter ? filter.querySelector('.filter-ind') : null;
+  var fBg = filter ? filter.querySelector('.filter-ind-bg') : null;
+  function moveFilterInd(btn) {
+    if (!filter || !fInd || !btn) return;
+    var fr = filter.getBoundingClientRect();
+    var r = btn.getBoundingClientRect();
+    var x = r.left - fr.left;
+    var w = r.width;
+    fInd.style.width = w + 'px';
+    fInd.style.transform = 'translateX(' + x + 'px)';
+    if (fBg) {
+      fBg.style.width = w + 'px';
+      fBg.style.transform = 'translateX(' + x + 'px)';
+    }
+  }
   if (filter && rows.length) {
+    moveFilterInd(filter.querySelector('.filter-btn.is-active'));
     filter.addEventListener('click', function (e) {
       var btn = e.target.closest('.filter-btn');
       if (!btn) return;
@@ -1480,13 +1723,19 @@ details[open] summary{color:var(--terra-deep)}
         b.classList.toggle('is-active', active);
         b.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
-      var tbody = rows[0].parentNode;
+      moveFilterInd(btn);
+      var order = 0;
       rows.forEach(function (row) {
         var show = gen === 'all' || row.getAttribute('data-gen') === gen;
-        if (show) row.removeAttribute('hidden');
-        else row.setAttribute('hidden', '');
+        if (show) {
+          row.removeAttribute('hidden');
+          row.style.setProperty('--ri', order++);
+        } else {
+          row.setAttribute('hidden', '');
+        }
       });
       if (!reduce) {
+        var tbody = rows[0].parentNode;
         tbody.classList.remove('filtering');
         void tbody.offsetWidth;
         tbody.classList.add('filtering');
@@ -1494,31 +1743,173 @@ details[open] summary{color:var(--terra-deep)}
     });
   }
 
-  /* 현재 섹션 표시 */
-  if ('IntersectionObserver' in window) {
-    var navLinks = [].slice.call(doc.querySelectorAll('.nav a[data-nav]'));
-    var map = {};
-    navLinks.forEach(function (a) { map[a.getAttribute('data-nav')] = a; });
-    var sections = ['record', 'analysis', 'method', 'eclass', 'place', 'faq']
-      .map(function (id) { return doc.getElementById(id); })
-      .filter(Boolean);
-    if (sections.length) {
-      var visible = {};
-      var spy = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          visible[entry.target.id] = entry.isIntersecting;
-        });
-        var current = null;
-        sections.forEach(function (sec) {
-          if (!current && visible[sec.id]) current = sec.id;
-        });
-        navLinks.forEach(function (a) {
-          a.classList.toggle('is-active', current !== null && a === map[current]);
-        });
-      }, { rootMargin: '-40% 0px -55% 0px', threshold: 0 });
-      sections.forEach(function (s) { spy.observe(s); });
+  /* FAQ 아코디언 — 닫힘도 부드럽게 */
+  [].slice.call(doc.querySelectorAll('#faq details')).forEach(function (d) {
+    var sum = d.querySelector('summary');
+    var panel = d.querySelector('.faq-panel');
+    if (!sum || !panel) return;
+    sum.addEventListener('click', function (e) {
+      if (reduce) return;
+      if (d.classList.contains('is-closing')) {
+        e.preventDefault();
+        d.classList.remove('is-closing');
+        return;
+      }
+      if (d.open) {
+        e.preventDefault();
+        d.classList.add('is-closing');
+        var finished = false;
+        var finish = function () {
+          if (finished) return;
+          finished = true;
+          d.open = false;
+          d.classList.remove('is-closing');
+          d.removeEventListener('transitionend', onEnd);
+        };
+        var onEnd = function (ev) {
+          if (ev.target === panel && ev.propertyName === 'grid-template-rows') finish();
+        };
+        d.addEventListener('transitionend', onEnd);
+        setTimeout(finish, 430);
+      }
+    });
+  });
+
+  /* 현재 섹션 표시 + 슬라이딩 네비 인디케이터 */
+  var navEl = doc.querySelector('.nav');
+  var navInd = doc.querySelector('.nav-ind');
+  var navLinks = [].slice.call(doc.querySelectorAll('.nav a[data-nav]'));
+  var sections = ['record', 'analysis', 'method', 'eclass', 'place', 'faq']
+    .map(function (id) { return doc.getElementById(id); })
+    .filter(Boolean);
+  var activeId = null;
+  function positionNavInd() {
+    if (!navInd || !navEl) return;
+    var link = null;
+    if (activeId) {
+      for (var i = 0; i < navLinks.length; i++) {
+        if (navLinks[i].getAttribute('data-nav') === activeId) { link = navLinks[i]; break; }
+      }
+    }
+    if (!link || link.offsetWidth === 0) {
+      navInd.classList.remove('is-on');
+      return;
+    }
+    var r = link.getBoundingClientRect();
+    var nr = navEl.getBoundingClientRect();
+    navInd.style.width = r.width + 'px';
+    navInd.style.transform = 'translateX(' + (r.left - nr.left) + 'px)';
+    navInd.classList.add('is-on');
+  }
+  function setActive(id) {
+    if (id === activeId) return;
+    activeId = id;
+    navLinks.forEach(function (a) {
+      a.classList.toggle('is-active', a.getAttribute('data-nav') === id);
+    });
+    positionNavInd();
+  }
+
+  /* 스크롤 연동: 진행 헤어라인 · 수업 방식 타임라인 · 미세 패럴랙스 */
+  var progressEl = doc.querySelector('.scroll-progress');
+  var steps = [].slice.call(doc.querySelectorAll('.method .step'));
+  var stepContents = steps.map(function (s) { return s.querySelector(':scope > div'); });
+  if (reduce) {
+    steps.forEach(function (s) {
+      s.style.setProperty('--p', '1');
+      s.classList.add('is-active');
+    });
+    stepContents.forEach(function (c) { if (c) c.style.transform = 'none'; });
+  }
+  var ticking = false;
+  function updateSteps() {
+    if (reduce || !steps.length) return;
+    var vh = window.innerHeight || doc.documentElement.clientHeight;
+    steps.forEach(function (step, idx) {
+      var r = step.getBoundingClientRect();
+      var p = (vh * 0.88 - r.top) / (vh * 0.52);
+      p = p < 0 ? 0 : (p > 1 ? 1 : p);
+      step.style.setProperty('--p', p.toFixed(3));
+      step.classList.toggle('is-active', p > 0.12);
+      var c = stepContents[idx];
+      if (c) {
+        if (r.bottom > -40 && r.top < vh + 40) {
+          var py = (vh / 2 - (r.top + r.height / 2)) * 0.035;
+          py = py < -7 ? -7 : (py > 7 ? 7 : py);
+          c.style.transform = 'translate3d(0,' + py.toFixed(2) + 'px,0)';
+        } else {
+          c.style.transform = '';
+        }
+      }
+    });
+  }
+  function updateScroll() {
+    ticking = false;
+    var sy = window.pageYOffset || doc.documentElement.scrollTop;
+    var vh = window.innerHeight || doc.documentElement.clientHeight;
+    var de = doc.documentElement;
+    var max = de.scrollHeight - vh;
+    var ratio = max > 0 ? Math.min(1, Math.max(0, sy / max)) : 0;
+    if (progressEl) progressEl.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+    var line = sy + vh * 0.38;
+    var cur = null;
+    for (var i = 0; i < sections.length; i++) {
+      var top = sections[i].getBoundingClientRect().top + sy;
+      if (top <= line) cur = sections[i].id;
+    }
+    if (max > 0 && sy >= max - 2 && sections.length) cur = sections[sections.length - 1].id;
+    setActive(cur);
+    updateSteps();
+  }
+  function requestScroll() {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(updateScroll);
     }
   }
+  window.addEventListener('scroll', requestScroll, { passive: true });
+
+  /* 고급 포인터 디테일: 커서 추적 스포트라이트 (hover 가능한 데스크톱만) */
+  if (hoverFine && !reduce) {
+    [].slice.call(doc.querySelectorAll('[data-spot]')).forEach(function (el) {
+      var raf = 0, px = 0, py = 0;
+      el.addEventListener('pointermove', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        var r = el.getBoundingClientRect();
+        px = e.clientX - r.left;
+        py = e.clientY - r.top;
+        if (!raf) {
+          raf = requestAnimationFrame(function () {
+            raf = 0;
+            el.style.setProperty('--mx', px.toFixed(1) + 'px');
+            el.style.setProperty('--my', py.toFixed(1) + 'px');
+          });
+        }
+      }, { passive: true });
+      el.addEventListener('pointerenter', function (e) {
+        if (e.pointerType === 'mouse' || e.pointerType === 'pen') el.classList.add('is-spot');
+      });
+      el.addEventListener('pointerleave', function () { el.classList.remove('is-spot'); });
+    });
+  }
+
+  /* 레이아웃 갱신 */
+  function layoutRefresh() {
+    positionNavInd();
+    moveFilterInd(filter ? filter.querySelector('.filter-btn.is-active') : null);
+    updateScroll();
+  }
+  window.addEventListener('resize', function () {
+    layoutRefresh();
+  });
+  window.addEventListener('load', layoutRefresh);
+  if (doc.fonts && doc.fonts.ready) {
+    doc.fonts.ready.then(function () {
+      counterItems.forEach(function (item) { if (!item.animating) lockCounterWidth(item); });
+      layoutRefresh();
+    });
+  }
+  layoutRefresh();
 })();
 </script>
 </body>
