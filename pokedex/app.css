@@ -1412,18 +1412,19 @@ body.toast-on .fab-top{opacity:0; pointer-events:none}
 
 
 /* ═════════ v10: Google 로그인 게이트 · 포획 축하 애니메이션 (2026-12-31) ═════════ */
-/* ── Google 로그인 게이트 ── */
-.ggate-card{max-width:340px}
-.ggate-btn{display:flex; align-items:center; justify-content:center; width:100%; min-height:48px; margin-top:14px}
-.ggate-btn:empty::before{content:""; width:220px; height:44px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid var(--line); animation:ggatePulse 1.4s ease-in-out infinite}
-@keyframes ggatePulse{0%,100%{opacity:.45} 50%{opacity:.9}}
-.ggate-loading{font-size:12px; color:var(--muted); margin-top:14px; min-height:18px}
-.ggate-alert{width:100%; margin-top:14px; padding:10px 12px; border-radius:10px; border:1px solid var(--line2); background:var(--bg2); display:flex; flex-direction:column; gap:4px; font-size:12px; line-height:1.5; color:var(--ink2); text-align:left}
-.ggate-alert b{font-size:12.5px; color:var(--ink); font-weight:800}
+/* ── Google 로그인 게이트 (v11 미니멀: 워드마크 + 몬스터볼 마커) ── */
+.ggate-minimal{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:36px; padding:32px 24px; width:100%; max-width:320px}
+.ggate-wordmark{font-size:34px; font-weight:900; letter-spacing:0.22em; padding-left:0.22em; color:#F5F5F7; text-shadow:0 2px 24px rgba(255,255,255,.1); user-select:none}
+.ggate-ball-wrap{position:relative; width:68px; height:68px; display:flex; align-items:center; justify-content:center; border-radius:50%; cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease; filter:drop-shadow(0 8px 22px rgba(217,56,44,.28))}
+.ggate-ball-wrap:hover{transform:scale(1.08); filter:drop-shadow(0 10px 28px rgba(255,90,78,.48))}
+.ggate-ball-wrap:active{transform:scale(0.94)}
+.ggate-pokeball{width:64px; height:64px; display:block; pointer-events:none}
+.ggate-btn-overlay{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:50%; overflow:hidden; opacity:0.001; transform:scale(1.7); transform-origin:center; z-index:2}
+.ggate-alert{width:100%; margin-top:-8px; padding:10px 14px; border-radius:12px; border:1px solid var(--line2); background:var(--bg2); display:flex; flex-direction:column; gap:4px; font-size:12.5px; line-height:1.5; color:var(--ink2); text-align:center}
+.ggate-alert b{font-size:13px; color:var(--ink); font-weight:800}
 .ggate-alert.err{border-color:rgba(239,83,80,.55); background:rgba(239,83,80,.1)}
 .ggate-alert.err b{color:#FF9A94}
-.ggate-switch, .ggate-retry{min-height:44px; margin-top:10px; padding:0 16px}
-.ggate-note{text-align:center; max-width:300px}
+.ggate-switch, .ggate-retry{min-height:44px; padding:0 18px}
 
 /* ── 포획 파티클 레이어 · 콘페티 샤워 캔버스 ── */
 #fxLayer{position:fixed; inset:0; z-index:150; pointer-events:none; overflow:hidden}

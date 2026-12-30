@@ -2656,39 +2656,54 @@ const GoogleGate = (function(){
     let inner = '';
     if(st.mode === 'denied'){
       inner = '<div class="ggate-alert err" role="alert">' +
-          '<b>허용되지 않은 계정입니다 (전용 도감)</b>' +
-          '<span>' + (st.deniedEmail ? esc(st.deniedEmail) + ' 계정으로는 열 수 없어요. ' : '') + esc(ALLOWED_EMAIL) + ' 계정으로 로그인해 주세요.</span>' +
+          '<b>허용되지 않은 계정입니다</b>' +
         '</div>' +
-        '<button type="button" class="btn sm ggate-switch" data-gg="switch">다른 계정으로 로그인</button>';
+        '<button type="button" class="btn sm ggate-switch" data-gg="switch">다른 계정</button>';
     } else {
       let alert = '';
       if(st.mode === 'expired'){
-        alert = '<div class="ggate-alert" role="alert"><b>로그인이 만료됐어요</b><span>' + esc(st.msg || '다시 Google 계정으로 로그인해 주세요.') + '</span></div>';
+        alert = '<div class="ggate-alert" role="alert"><b>로그인이 만료됐어요</b></div>';
       } else if(st.msg){
         alert = '<div class="ggate-alert err" role="alert"><span>' + esc(st.msg) + '</span></div>';
       } else if(gsiState === 'error'){
-        alert = '<div class="ggate-alert err" role="alert"><b>Google 로그인을 불러오지 못했어요</b><span>네트워크를 확인한 뒤 다시 시도해 주세요.</span></div>' +
-          '<button type="button" class="btn sm primary ggate-retry" data-gg="retry">다시 시도</button>';
-      } else {
-        alert = '<div class="ggate-loading" id="ggateLoading">Google 로그인 준비 중…</div>';
+        alert = '<button type="button" class="btn sm primary ggate-retry" data-gg="retry">다시 시도</button>';
       }
-      inner = alert + '<div id="gbtn" class="ggate-btn" aria-label="Google 계정 선택"></div>';
+      const ballSvg = '<svg class="ggate-pokeball" viewBox="0 0 64 64" aria-hidden="true">' +
+        '<defs>' +
+          '<radialGradient id="pbTop" cx="38%" cy="28%" r="72%">' +
+            '<stop offset="0%" stop-color="#FF5A4E"/>' +
+            '<stop offset="55%" stop-color="#D9382C"/>' +
+            '<stop offset="100%" stop-color="#8E1C14"/>' +
+          '</radialGradient>' +
+          '<radialGradient id="pbBot" cx="42%" cy="32%" r="75%">' +
+            '<stop offset="0%" stop-color="#FFFFFF"/>' +
+            '<stop offset="70%" stop-color="#E4E4E8"/>' +
+            '<stop offset="100%" stop-color="#B8B8C2"/>' +
+          '</radialGradient>' +
+          '<radialGradient id="pbCore" cx="38%" cy="32%" r="65%">' +
+            '<stop offset="0%" stop-color="#FFFFFF"/>' +
+            '<stop offset="100%" stop-color="#D8D8E0"/>' +
+          '</radialGradient>' +
+        '</defs>' +
+        '<circle cx="32" cy="32" r="29" fill="url(#pbBot)" stroke="#141418" stroke-width="2.5"/>' +
+        '<path d="M3 32 A29 29 0 0 1 61 32 Z" fill="url(#pbTop)"/>' +
+        '<path d="M3 32 A29 29 0 0 1 61 32" fill="none" stroke="#141418" stroke-width="2.5"/>' +
+        '<rect x="3" y="29" width="58" height="6" fill="#141418"/>' +
+        '<ellipse cx="23" cy="17" rx="7" ry="4" transform="rotate(-24 23 17)" fill="rgba(255,255,255,.32)"/>' +
+        '<circle cx="32" cy="32" r="10.5" fill="#141418"/>' +
+        '<circle cx="32" cy="32" r="6.8" fill="url(#pbCore)" stroke="#23232A" stroke-width="1"/>' +
+        '<circle cx="32" cy="32" r="3" fill="#FFFFFF" opacity=".9"/>' +
+      '</svg>';
+      inner = alert +
+        '<div class="ggate-ball-wrap" role="button" aria-label="Google 계정으로 로그인">' +
+          ballSvg +
+          '<div id="gbtn" class="ggate-btn-overlay" aria-label="Google 계정 로그인"></div>' +
+        '</div>';
     }
-    root.innerHTML = '<div class="lock-screen ggate-screen" role="dialog" aria-modal="true" aria-label="전용 도감 Google 로그인">' +
-      '<div class="lock-card ggate-card">' +
-        '<div class="lock-brand">' +
-          '<svg class="lock-ball" viewBox="0 0 42 42" aria-hidden="true">' +
-            '<circle cx="21" cy="21" r="18" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.5"/>' +
-            '<circle cx="21" cy="21" r="13.5" fill="none" stroke="#D9B27C" stroke-width="3" stroke-linecap="round" stroke-dasharray="56 84.8" transform="rotate(-90 21 21)"/>' +
-            '<circle cx="21" cy="21" r="5" fill="#0A0A0C" stroke="rgba(217,178,124,.55)" stroke-width="1.2"/>' +
-            '<circle cx="21" cy="21" r="2" fill="#C2562D"/>' +
-          '</svg>' +
-          '<div class="lock-kicker">POKÉDEX · PRIVATE</div>' +
-          '<div class="lock-title">전용 도감 · Google 로그인</div>' +
-          '<div class="lock-sub">' + esc(ALLOWED_EMAIL) + ' 계정으로만 열 수 있어요.</div>' +
-        '</div>' +
+    root.innerHTML = '<div class="lock-screen ggate-screen" role="dialog" aria-modal="true" aria-label="POKÉDEX 로그인">' +
+      '<div class="ggate-minimal">' +
+        '<div class="ggate-wordmark">POKÉDEX</div>' +
         inner +
-        '<div class="lock-note ggate-note">' + esc(ALLOWED_EMAIL) + ' Google 계정만 통과해요.<br>로그인 상태는 이 탭에서만 유지되고, 탭을 닫거나 로그인이 만료되면 다시 물어요.</div>' +
       '</div>' +
     '</div>';
     root.classList.add('open');
@@ -2704,11 +2719,8 @@ const GoogleGate = (function(){
       google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential, auto_select: false, cancel_on_tap_outside: true, use_fedcm_for_button: false });
       el.innerHTML = '';
       google.accounts.id.renderButton(el, {
-        type: 'standard', theme: 'outline', size: 'large', shape: 'pill',
-        text: 'signin_with', logo_alignment: 'left', locale: 'ko',
-        width: Math.min(300, Math.max(240, (el.clientWidth || 300) - 4))
+        type: 'icon', theme: 'outline', size: 'large', shape: 'circle', locale: 'ko'
       });
-      const ld = $('#ggateLoading'); if(ld) ld.remove();
       el.classList.add('ready');
       gsiState = 'ready';
     }catch(e){ gsiState = 'error'; if(st) renderGate(); }
@@ -2797,7 +2809,7 @@ const GoogleGate = (function(){
 function googleSettingsHTML(){
   if(!GoogleGate.gateEnabled()){
     return '<div class="pin-state"><span class="pin-pill">미니앱 · 로컬</span><span class="small muted">이 화면에서는 로그인 없이 열려요</span></div>' +
-      '<div class="small muted" style="line-height:1.55">웹 버전(<b>sdhokor.github.io/pokedex</b>)에서는 Google 계정(<b>sdhokor@gmail.com</b>) 로그인으로 보호됩니다.</div>';
+      '<div class="small muted" style="line-height:1.55">웹 버전(<b>sdhokor.github.io/pokedex</b>)에서는 지정된 Google 계정 로그인으로 보호됩니다.</div>';
   }
   const s = GoogleGate.api().session();
   if(s){
@@ -2826,8 +2838,8 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.0',
-  repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/pokedex',
+  version: '2.4.1',
+  repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
   storage: Storage,
