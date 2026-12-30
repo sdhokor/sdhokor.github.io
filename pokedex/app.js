@@ -68,6 +68,7 @@ const HMD = window.PK_HM;
 const CHECKS = window.PK_CHECKS;
 const EVENTS = window.PK_EVENTS || { title:'배포 박스', note:'', items:[] };
 const WIKI  = window.PK_WIKI || { source:'', versions:{} };   // 버전별 발매일·기종·특징·팁 (data/wiki_meta.js)
+const BADGES = window.PK_BADGES || { sets:{}, ver:{} };        // 버전별 체육관 배지 (data/badges.js · v18)
 const LORE  = window.DEX_LORE || {};                          // 1~1025 도감 생태·기본 정보·공식 도감 설명 (data/dex_lore.js)
 const REG_META = window.PK_REG_META || {cols:10, rows:6, cell:96};
 const REG_LIST = window.PK_REGIONAL_FORMS || [];
@@ -273,6 +274,7 @@ function rowLine(r){
      pk.ms.<항목id>             '1' 미스어블 체크
      pk.bk.<항목id>             '1' 뱅크 체크리스트
      pk.ev.<항목id>             '1' 배포 HOME 대피 체크
+     pk.badges.<버전코드>       JSON 배열 — 획득한 배지 id (예: ["kanto-boulder","kanto-cascade"])
    값이 바뀔 때마다 PK_SYNC(동기화 어댑터, sync.js)에 알린다 — 어댑터가 없으면 아무 일도 하지 않음. */
 const STORE_PREFIX = (window.PK_CONFIG && window.PK_CONFIG.storagePrefix) || 'pk.';
 const STORAGE_KEYS = {
@@ -282,6 +284,7 @@ const STORAGE_KEYS = {
   miss:  'pk.ms.<항목id> — 미스어블 체크',
   bank:  'pk.bk.<항목id> — 뱅크 체크리스트',
   event: 'pk.ev.<항목id> — 배포 HOME 대피',
+  badges: 'pk.badges.<버전코드> — JSON 배열(획득한 배지 id) · 체육관 배지 체크',
   ui:    'sessionStorage pk.ui — 화면 상태(탭·선택 버전), 기기별 임시값'
 };
 const Storage = {
@@ -313,7 +316,7 @@ const Storage = {
     });
     return o;
   },
-  validKey: function(k){ return typeof k === 'string' && /^pk\.(d|g|hof|ms|bk|ev)\./.test(k); }
+  validKey: function(k){ return typeof k === 'string' && /^pk\.(d|g|hof|ms|bk|ev|badges)\./.test(k); }
 };
 function lsGet(k){ return Storage.get(k); }
 function lsSet(k, v){ return Storage.set(k, v); }
@@ -326,6 +329,7 @@ let hofState = {};
 let msState = new Set();
 let bkState = new Set();
 let evState = new Set();
+let badgeState = {};   // 버전코드 → Set(획득한 배지 id)
 
 function initState(){
   dexManual = {};
@@ -365,6 +369,8 @@ function initState(){
       else if(k.indexOf('pk.ev.') === 0) evState.add(k.slice(6));
     }
   }catch(e){}
+  badgeState = {};
+  VER_ORDER.forEach(function(code){ const s = loadBadges(code); if(s) badgeState[code] = s; });
 }
 
 let userParty = {};   // 버전코드 → true면 party가 사용자가 직접 정한 '플레이 멤버' (false면 초기 시드 = 오늘 추천 멤버)
@@ -757,13 +763,87 @@ function recTabList(code){
   REC_TABS.forEach(function(k){ if(PARTIES[code] && PARTIES[code][k[0]]) out.push(k); });
   return out;
 }
-function homePartyHTML(code){
-  const hv = VER_BY[code];
+/* ───────── v18: 리포트 현황 — 체육관 배지 ───────── */
+function badgeSetOf(code){
+  const sid = BADGES.ver ? BADGES.ver[code] : null;
+  return (sid && BADGES.sets && BADGES.sets[sid]) ? BADGES.sets[sid] : null;
+}
+function loadBadges(code){
+  const set = badgeSetOf(code); if(!set) return null;
+  const out = new Set();
+  const raw = lsGet('pk.badges.' + code);
+  if(raw){
+    try{
+      const arr = JSON.parse(raw);
+      if(Array.isArray(arr)){
+        arr.forEach(function(id){ if(set.items.some(function(b){ return b.id === id; })) out.add(id); });
+      }
+    }catch(e){}
+  }
+  return out;
+}
+function badgeGot(code){ return badgeState[code] || new Set(); }
+function badgeCount(code){
+  const set = badgeSetOf(code); if(!set) return 0;
+  const got = badgeGot(code); let n = 0;
+  set.items.forEach(function(b){ if(got.has(b.id)) n++; });
+  return n;
+}
+function badgeLabel(set){ return set.kind === 'stamp' ? '스탬프' : (set.kind === 'noble' ? '왕·여왕' : '배지'); }
+function reportHeadText(code){
   const myP = playParty(code);
-  const chips = VER_ORDER.filter(function(c){ return !VER_BY[c].soon; }).map(function(c){
-    const v = VER_BY[c]; const on = c === code;
-    const has = userParty[c] && hofState[c] && hofState[c].party.some(function(p){ return p.id; });
-    return '<button type="button" class="chip small home-vchip' + (on ? ' on' : '') + '" data-act="home-ver" data-g="' + c + '" aria-pressed="' + on + '">' + esc(v.short) + (has ? ' <i class="hv-dot" aria-hidden="true"></i>' : '') + '</button>';
+  const n = myP.filter(function(p){ return p && p.id; }).length;
+  const set = badgeSetOf(code);
+  return '멤버 ' + n + '/6 · ' + (set ? badgeLabel(set) + ' ' + badgeCount(code) + '/' + set.items.length : '배지 준비 중');
+}
+function saveBadges(code){
+  const set = badgeSetOf(code); if(!set) return;
+  const got = badgeGot(code);
+  const arr = set.items.filter(function(b){ return got.has(b.id); }).map(function(b){ return b.id; });
+  if(arr.length) lsSet('pk.badges.' + code, JSON.stringify(arr));
+  else lsDel('pk.badges.' + code);
+}
+function updateBadgeCounts(code){
+  const set = badgeSetOf(code); if(!set) return;
+  const c = badgeCount(code);
+  $$('[data-badge-count="' + code + '"]').forEach(function(el){ el.textContent = c + '/' + set.items.length; });
+  $$('[data-badge-head="' + code + '"]').forEach(function(el){ el.textContent = reportHeadText(code); });
+}
+function badgeTrayHTML(code){
+  const set = badgeSetOf(code);
+  if(!set) return '<div class="bdg-head"><b>배지</b><span class="bdg-count">준비 중</span></div><div class="bdg-none">이 작품은 아직 배지 정보가 없어요 — 미르·랭크 같은 새 기록 방식이 확인되면 추가할게요.</div>';
+  const got = badgeGot(code);
+  const cards = set.items.map(function(b){
+    const on = got.has(b.id);
+    const tip = b.ko + ' · ' + b.leader + ' (' + b.type + ') · ' + b.gym;
+    return '<button type="button" class="bdg' + (on ? ' on' : '') + '" data-act="badge-toggle" data-g="' + code + '" data-id="' + esc(b.id) + '" aria-pressed="' + on + '" aria-label="' + esc(b.ko + ' ' + (on ? '획득' : '미획득')) + '" title="' + esc(tip) + '">' +
+      '<span class="bdg-ic"><img src="' + esc(b.img) + '" alt="" width="44" height="44" loading="lazy" decoding="async" draggable="false"></span>' +
+      '<span class="bdg-nm">' + esc(b.ko) + '</span>' +
+      '<span class="bdg-sub">' + esc(b.leader) + '</span>' +
+    '</button>';
+  }).join('');
+  const note = set.kind === 'noble'
+    ? '<span class="bdg-note">※ 체육관 배지가 없는 작품 — 왕과 여왕 5명 진정 · 대체 아이콘</span>'
+    : (set.kind === 'stamp' ? '<span class="bdg-note">※ 그랜드트라이얼 완료 스탬프 · 대체 아이콘</span>' : '');
+  return '<div class="bdg-head"><b>' + esc(set.title) + '</b><span class="bdg-count" data-badge-count="' + code + '">' + badgeCount(code) + '/' + set.items.length + '</span></div>' +
+    '<div class="bdg-grid">' + cards + '</div>' + note;
+}
+function homePartyHTML(code){
+  const myP = playParty(code);
+  const byGen = {};
+  VER_ORDER.forEach(function(c){
+    const v = VER_BY[c]; if(!v || v.soon) return;
+    const gg = v.group || {}; const gn = gg.gen || 0;
+    (byGen[gn] = byGen[gn] || []).push(v);
+  });
+  const optgroups = Object.keys(byGen).map(Number).sort(function(a, b){ return a - b; }).map(function(gn){
+    const opts = byGen[gn].map(function(v){
+      const done = hofState[v.code] && hofState[v.code].clear;
+      const region = (v.group && v.group.region) ? v.group.region : '';
+      const label = v.name + (region ? ' · ' + region : '') + (done ? ' ✓ 클리어' : '');
+      return '<option value="' + v.code + '"' + (v.code === code ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+    return '<optgroup label="' + gn + '세대">' + opts + '</optgroup>';
   }).join('');
   const slots = [];
   for(let i = 0; i < 6; i++){
@@ -776,11 +856,12 @@ function homePartyHTML(code){
   }
   const n = myP.filter(function(p){ return p && p.id; }).length;
   return '<div class="card home-party">' +
-    '<div class="hp-head"><span class="hp-title">플레이 멤버 <span class="hp-cnt">' + n + '/6</span></span><span class="hp-ver">' + esc(hv.group.label) + ' · ' + esc(hv.short) + '</span></div>' +
-    '<div class="chips scroll home-vchips" role="group" aria-label="플레이 멤버 버전 선택">' + chips + '</div>' +
+    '<div class="hp-head"><span class="hp-title">리포트 현황</span><span class="hp-ver" data-badge-head="' + code + '">' + esc(reportHeadText(code)) + '</span></div>' +
+    '<div class="gsel-wrap home-vsel"><select class="sel gsel" data-sel="home-ver" aria-label="리포트 현황 버전 선택">' + optgroups + '</select></div>' +
     '<div class="hp-grid">' + slots.join('') + '</div>' +
     '<div class="hp-foot"><span class="hp-hint">' + (n ? '내가 직접 고른 지금 플레이 중인 6마리' : '아직 정한 멤버가 없어요 — 빈 칸을 눌러 고르거나, 아래 오늘 추천 멤버에서 담으세요') + '</span>' +
       '<button type="button" class="hp-edit" data-act="goto-hof-game" data-g="' + code + '">전당에서 편집 →</button></div>' +
+    '<div class="hp-badges">' + badgeTrayHTML(code) + '</div>' +
   '</div>';
 }
 function homeRecHTML(code){
@@ -1688,6 +1769,7 @@ function hofHTML(){
       '<div class="field"><label for="hofDate">클리어 날짜</label><input type="text" id="hofDate" value="' + esc(st.date) + '" placeholder="예: 26.01.29." autocomplete="off"></div>' +
       '<div class="field memo"><label for="hofMemo">메모</label><input type="text" id="hofMemo" value="' + esc(st.memo) + '" placeholder="한 줄 메모 (예: 스타팅 리자몽 · 18시간 컷)" maxlength="90" autocomplete="off"></div>' +
     '</div>' +
+    '<div class="hof-badges">' + badgeTrayHTML(code) + '</div>' +
     '<div class="hof-party-head"><b>플레이 멤버</b><span>' + (userParty[code] ? '꾹 눌러 순서 변경 · 별명·클리어는 자동 저장' : '아직 직접 정하지 않음 — 슬롯을 편집하거나 아래 추천에서 담으세요') + '</span></div>' +
     (!userParty[code] && hasSeed ? '<div class="hof-play-note">기존에 잡혀 있던 멤버는 아래 <b>추천 파티 구성 · 기존 멤버</b>에 있어요. 한 번에 담으려면 <b>이 ' + seedParty(code).length + '마리로 플레이 멤버 채우기</b>를 누르세요.</div>' : '') +
     '<div class="slots">' + slots + '</div>' +
@@ -2015,7 +2097,7 @@ function checkHTML(){
 /* ───────── 백업 · 설정 ───────── */
 let pendingImport = null;
 function stateCounts(){
-  const c = {dex:0, game:0, hof:0, play:0, ms:0, bk:0, ev:0};
+  const c = {dex:0, game:0, hof:0, play:0, ms:0, bk:0, ev:0, badges:0};
   Storage.keys().forEach(function(k){
     if(k.indexOf('pk.d.') === 0) c.dex++;
     else if(k.indexOf('pk.g.') === 0) c.game++;
@@ -2023,6 +2105,7 @@ function stateCounts(){
     else if(k.indexOf('pk.ms.') === 0) c.ms++;
     else if(k.indexOf('pk.bk.') === 0) c.bk++;
     else if(k.indexOf('pk.ev.') === 0) c.ev++;
+    else if(k.indexOf('pk.badges.') === 0) c.badges++;
   });
   return c;
 }
@@ -2046,7 +2129,7 @@ function renderBackup(){
     '<div class="small muted">체크 기록을 JSON으로 내보내고 불러올 수 있어요. GitHub Pages(sdhokor/pokedex)로 옮겨도 같은 JSON 그대로 이식됩니다.</div></div>' +
     '<button type="button" class="mclose-x" data-act="mclose" aria-label="닫기">×</button></div>' +
   '<div class="bk-sec"><h4>진행률 JSON</h4>' +
-    '<div class="small" style="margin-bottom:8px">전국도감 직접 등록 ' + c.dex + ' · 버전 체크 ' + c.game + '블록 · 명예의 전당 ' + c.hof + '(플레이 멤버 ' + c.play + ') · 배포 HOME ' + c.ev + ' · 미스어블 ' + c.ms + ' · 뱅크 ' + c.bk + '</div>' +
+    '<div class="small" style="margin-bottom:8px">전국도감 직접 등록 ' + c.dex + ' · 버전 체크 ' + c.game + '블록 · 명예의 전당 ' + c.hof + '(플레이 멤버 ' + c.play + ') · 배지 ' + c.badges + '버전 · 배포 HOME ' + c.ev + ' · 미스어블 ' + c.ms + ' · 뱅크 ' + c.bk + '</div>' +
     '<div class="row" style="gap:8px;flex-wrap:wrap">' +
       '<button type="button" class="btn primary" data-act="export-json">JSON 내보내기</button>' +
       '<label class="btn file-label">JSON 불러오기<input type="file" id="impFile" accept=".json,application/json"></label>' +
@@ -2062,7 +2145,7 @@ function renderBackup(){
   '</div></div>' +
   '<div class="bk-sec"><h4>저장 · 동기화</h4><div class="small" style="line-height:1.6">' +
     '저장 위치: 이 브라우저의 localStorage <b>pk.*</b> 키 · 화면 상태는 sessionStorage pk.ui<br>' +
-    '<span class="small muted">' + esc(STORAGE_KEYS.dex) + '<br>' + esc(STORAGE_KEYS.game) + '<br>' + esc(STORAGE_KEYS.hof) + '<br>' + esc(STORAGE_KEYS.miss) + ' · ' + esc(STORAGE_KEYS.bank) + ' · ' + esc(STORAGE_KEYS.event) + '</span><br>' +
+    '<span class="small muted">' + esc(STORAGE_KEYS.dex) + '<br>' + esc(STORAGE_KEYS.game) + '<br>' + esc(STORAGE_KEYS.hof) + '<br>' + esc(STORAGE_KEYS.badges) + '<br>' + esc(STORAGE_KEYS.miss) + ' · ' + esc(STORAGE_KEYS.bank) + ' · ' + esc(STORAGE_KEYS.event) + '</span><br>' +
     '클라우드 동기화: ' + (syncStatusText()) + '<br>' +
     '<span class="small muted">배포: GitHub Pages ' + esc((window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/') + ' (' + esc((window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/pokedex') + ') · 동기화 어댑터는 sync.js 참고</span>' +
   '</div></div>' +
@@ -2075,6 +2158,7 @@ function renderBackup(){
     '· 버전 로고: ' + esc(VERSIONS.attribution || '') + '<br>' +
     '· 작품 정보: ' + esc(WIKI.source || '한국어 포켓몬 위키') + ' — 버전별 발매일·기종·지방·특징·스타팅/팁 (data/wiki_meta.js).<br>' +
     '· 버전 분리: 2026-12-30 — 39개 버전 슬롯(리메이크·후속작·울트라·레전즈 별도 묶음) + 10세대 미출시 자리. 묶음 안 1개 버전만 클리어해도 묶음 완료 ✓. 추천 파티(정석·컨셉·약체)는 해당 묶음 도감 시트에 수록된 종만 사용.' +
+    ' · 배지 마크: PokeAPI/sprites 공식 배지 아이콘(1~60 · 70~77)을 WebP로 번들, 알로라 섬 스탬프·히스이 왕과 여왕은 대체 SVG. 배지 체크는 pk.badges.<버전코드>에 저장.' +
     ' · 플레이 멤버(내가 직접 고른 6마리)와 오늘 추천 멤버(기존 시드 + 추천 구성) 분리.' +
   '</div></div>';
   modalOpen(html);
@@ -2227,6 +2311,28 @@ document.addEventListener('click', function(e){
     case 'home-rec-tab': {
       ui.homeRec = t.dataset.k || 'classic'; pendingLoad = null;
       saveUi(); renderApp(); return;
+    }
+    case 'badge-toggle': {
+      const code = (t.dataset.g && VER_BY[t.dataset.g]) ? t.dataset.g : ui.game;
+      const set = badgeSetOf(code); if(!set) return;
+      const id = t.dataset.id;
+      const item = set.items.filter(function(x){ return x.id === id; })[0]; if(!item) return;
+      if(!badgeState[code]) badgeState[code] = new Set();
+      const st = badgeState[code];
+      const before = st.has(id);
+      if(before) st.delete(id); else st.add(id);
+      saveBadges(code);
+      const on = !before;
+      t.classList.toggle('on', on); t.setAttribute('aria-pressed', String(on));
+      t.setAttribute('aria-label', item.ko + (on ? ' 획득' : ' 미획득'));
+      if(on){ t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); if(navigator.vibrate) try{ navigator.vibrate(12); }catch(_){} }
+      updateBadgeCounts(code);
+      toastUndo(item.ko + (on ? ' 획득 ✓' : ' 획득 해제'), function(){
+        if(!badgeState[code] || badgeState[code].has(id) === before) return;
+        if(before) badgeState[code].add(id); else badgeState[code].delete(id);
+        saveBadges(code); renderApp();
+      });
+      return;
     }
     case 'goto-hm-game':
       if(VER_BY[t.dataset.g] && sheetOf(t.dataset.g)) ui.hmGame = t.dataset.g;
@@ -2577,6 +2683,10 @@ document.addEventListener('change', function(e){
   if(t.dataset && t.dataset.sel === 'dex-type'){ ui.dex.type = t.value; saveUi(); renderApp(); }
   else if(t.dataset && t.dataset.sel === 'dex-sort'){ ui.dex.sort = t.value; saveUi(); updateDexList(); }
   else if(t.dataset && t.dataset.sel === 'ver-kind'){ ui.ver.kind = t.value; saveUi(); updateVerList(); }
+  else if(t.dataset && t.dataset.sel === 'home-ver'){
+    const g = t.value;
+    if(VER_BY[g] && ui.game !== g){ ui.game = g; pendingLoad = null; saveUi(); renderApp(); }
+  }
   else if(t.dataset && t.dataset.sel === 'pick-group'){
     const gg = groupById(t.value); if(!gg) return;
     ui.game = primaryOf(gg); pendingLoad = null;
@@ -2875,7 +2985,7 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.7',
+  version: '2.4.8',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
