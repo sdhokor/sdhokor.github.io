@@ -95,6 +95,18 @@ function regSpr(idx, shiny, size){
   const file = shiny ? 'sprites/atlas_reg_s.webp' : 'sprites/atlas_reg_n.webp';
   return '<span class="spr reg-spr" style="width:' + size + 'px;height:' + size + 'px;background-image:url(' + file + ');background-size:' + (cols * 100) + '% ' + (rows * 100) + '%;background-position:' + bx + '% ' + by + '%" aria-hidden="true"></span>';
 }
+function verSpr(id, vcode, shiny, size){
+  const vrfs = vcode ? regFormsForVer(id, vcode) : [];
+  return vrfs.length ? regSpr(vrfs[0].idx, shiny, size) : spr(id, shiny, size);
+}
+function groupSelectHTML(groups, selId, selKey, ariaLabel){
+  const opts = groups.map(function(gg){
+    const done = gg.kind !== 'soon' && groupCleared(gg);
+    const lbl = gg.label + (KIND_TAG[gg.kind] ? ' (' + KIND_TAG[gg.kind] + ')' : '') + (done ? ' ✓' : '');
+    return '<option value="' + esc(gg.id) + '"' + (gg.id === selId ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+  }).join('');
+  return '<div class="gsel-wrap"><select class="sel gsel" data-sel="' + esc(selKey) + '" aria-label="' + esc(ariaLabel || '세대·작품 선택') + '">' + opts + '</select></div>';
+}
 function pokeballSvg(caught, size){
   const sz = size || 18;
   if(caught){
@@ -757,7 +769,7 @@ function homePartyHTML(code){
   for(let i = 0; i < 6; i++){
     const p = myP[i];
     if(p && p.id && DEXA[p.id]){
-      slots.push('<button type="button" class="hp-slot filled" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + esc(DEXA[p.id].ko) + ' 플레이 멤버 수정">' + spr(p.id, !!p.shiny, 46) + '<span class="hp-nm">' + esc(p.nick || DEXA[p.id].ko) + '</span></button>');
+      slots.push('<button type="button" class="hp-slot filled" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + esc(DEXA[p.id].ko) + ' 플레이 멤버 수정">' + verSpr(p.id, code, !!p.shiny, 46) + '<span class="hp-nm">' + esc(p.nick || DEXA[p.id].ko) + '</span></button>');
     } else {
       slots.push('<button type="button" class="hp-slot empty" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + (i + 1) + '번 플레이 멤버 고르기"><span class="hp-plus">+</span></button>');
     }
@@ -1153,7 +1165,7 @@ function verHTML(){
       (on ? '<span class="vtile-ck">✓ 클리어</span>' : '') +
     '</button>';
   }).join('');
-  const headChips = '<div class="chips scroll">' + gchips + '</div><div class="vsel">' + vtiles + '</div>';
+  const headChips = groupSelectHTML(VGROUPS, g.id, 'pick-group', '세대·작품 선택') + '<div class="vsel">' + vtiles + '</div>';
   if(!sheet){
     return headChips +
       '<div class="card ghead">' +
@@ -1530,11 +1542,11 @@ function renderRowModal(dir){
   rowNavRowHTML(vcode, i, 'top') +
   '<div class="spr-duo">' +
     '<div class="spr-col' + (c ? ' on' : '') + '">' +
-      '<div class="spr-stage">' + spr(row.nat, false, 88) + '</div>' +
+      '<div class="spr-stage">' + verSpr(row.nat, vcode, false, 88) + '</div>' +
       '<button type="button" class="tgl duo-btn ball' + (c ? ' on' : '') + '" data-act="row-caught" data-g="' + vcode + '" data-i="' + i + '">' + pokeballSvg(c, 18) + ' 포획</button>' +
     '</div>' +
     '<div class="spr-col shiny' + (s ? ' on' : '') + '">' +
-      '<div class="spr-stage shiny"><span class="sh-spark">✦</span>' + spr(row.nat, true, 88) + '</div>' +
+      '<div class="spr-stage shiny"><span class="sh-spark">✦</span>' + verSpr(row.nat, vcode, true, 88) + '</div>' +
       '<button type="button" class="tgl duo-btn shiny' + (s ? ' on' : '') + '" data-act="row-shiny" data-g="' + vcode + '" data-i="' + i + '">' + (s ? '✦ 포획' : '✦ 포획') + '</button>' +
     '</div>' +
   '</div>' +
@@ -1589,7 +1601,7 @@ function recSectionHTML(code, rk, opts){
     const id = pair[0], why = pair[1]; const d = DEXA[id]; if(!d) return '';
     const inParty = inPlay(code, id);
     return '<div class="rec-row">' +
-      '<span class="rec-spr">' + spr(id, false, 44) + '</span>' +
+      '<span class="rec-spr">' + verSpr(id, code, false, 44) + '</span>' +
       '<span class="rec-info grow"><span class="rec-l1"><b>' + esc(d.ko) + '</b><span class="rec-no">#' + String(id).padStart(4, '0') + '</span></span>' +
         '<span class="rec-why">' + esc(why) + '</span></span>' +
       '<button type="button" class="rec-add" data-act="rec-add" data-g="' + code + '" data-id="' + id + '"' + (inParty || (full && !inParty) ? ' disabled' : '') + '>' + (inParty ? '담김' : (full ? '가득' : '+ 담기')) + '</button>' +
@@ -1647,7 +1659,7 @@ function hofHTML(){
       return '<div class="slot full' + (sh ? ' shiny' : '') + fx + '" data-act="slot-pick" data-i="' + i + '" data-slot-i="' + i + '">' +
         '<span class="rm" data-act="slot-clear" data-i="' + i + '" role="button" aria-label="' + (i + 1) + '번 슬롯 비우기">✕</span>' +
         '<span class="sh-tgl' + (sh ? ' on' : '') + '" data-act="slot-shiny" data-i="' + i + '" role="button" aria-pressed="' + (sh ? 'true' : 'false') + '" aria-label="이로치 전환">✦</span>' +
-        spr(p.id, sh, 56) +
+        verSpr(p.id, code, sh, 56) +
         '<div class="smeta"><div class="sno">#' + String(p.id).padStart(4, '0') + (sh ? ' · 이로치' : '') + '</div><div class="sname">' + esc(d.ko) + '</div>' +
         '<input class="nick" type="text" placeholder="별명" value="' + esc(p.nick) + '" data-nick="' + i + '" maxlength="12" autocomplete="off" enterkeyhint="done"></div>' +
       '</div>';
@@ -1821,7 +1833,7 @@ function hmHTML(){
   const vers = grp.versions.length > 1 ? '<div class="chips hm-vers">' + grp.versions.map(function(vv){
     return '<button type="button" class="chip small ' + (vv.code === code ? 'on' : '') + '" data-act="hm-ver" data-g="' + vv.code + '">' + esc(vv.short) + '</button>';
   }).join('') + '</div>' : '';
-  const chips = '<div class="chips scroll">' + gchips + '</div>' + vers;
+  const chips = groupSelectHTML(REAL_GROUPS, grp.id, 'hm-group', '세대·작품 선택') + vers;
 
   if(!hg){
     return chips + '<div class="card"><div class="row"><span class="gbadge">' + BADGE[sheet] + '</span><h2 class="pix" style="font-size:16px">' + esc(v.name) + '</h2></div>' +
@@ -1849,7 +1861,7 @@ function hmHTML(){
         const learns = cov.missing.filter(function(mv){ return hmLearns(sheet, mv, pid); });
         const inParty = inPlay(code, pid);
         const d = DEXA[pid];
-        return '<div class="combo-item">' + spr(pid, false, 56) +
+        return '<div class="combo-item">' + verSpr(pid, code, false, 56) +
           '<div class="grow"><div class="cname">' + esc(d.ko) + ' <span class="lnat">#' + String(pid).padStart(4, '0') + '</span></div>' +
           '<div class="mchips">' + learns.map(function(mv){ return '<span class="mchip on">' + esc(MOVEKO[mv]) + '</span>'; }).join('') + '</div></div>' +
           '<button type="button" class="add-btn" data-act="hm-add" data-g="' + code + '" data-id="' + pid + '"' + (inParty || partyFull ? ' disabled' : '') + '>' + (inParty ? '파티에 있음' : (partyFull ? '파티 가득' : '+ 파티')) + '</button></div>';
@@ -1902,7 +1914,7 @@ function updateHmList(){
   el.innerHTML = shown.map(function(r){
     const d = DEXA[r.nat]; const inParty = inPlay(code, r.nat);
     const chips = hg.moves.map(function(mv){ return '<span class="mchip ' + (hmLearns(sheet, mv[0], r.nat) ? 'on' : 'off') + '">' + esc(mv[1]) + '</span>'; }).join('');
-    return '<div class="learnrow">' + spr(r.nat, false, 40) +
+    return '<div class="learnrow">' + verSpr(r.nat, code, false, 40) +
       '<div class="grow"><div><span class="lname">' + esc(d.ko) + '</span> <span class="lnat">#' + String(r.nat).padStart(4, '0') + '</span></div><div class="mchips">' + chips + '</div></div>' +
       '<button type="button" class="add-btn" data-act="hm-add" data-g="' + code + '" data-id="' + r.nat + '"' + (inParty || full ? ' disabled' : '') + '>' + (inParty ? '파티에 있음' : (full ? '가득' : '+ 파티')) + '</button></div>';
   }).join('') || '<div class="empty">조건에 맞는 포켓몬이 없어요.</div>';
@@ -2565,6 +2577,15 @@ document.addEventListener('change', function(e){
   if(t.dataset && t.dataset.sel === 'dex-type'){ ui.dex.type = t.value; saveUi(); renderApp(); }
   else if(t.dataset && t.dataset.sel === 'dex-sort'){ ui.dex.sort = t.value; saveUi(); updateDexList(); }
   else if(t.dataset && t.dataset.sel === 'ver-kind'){ ui.ver.kind = t.value; saveUi(); updateVerList(); }
+  else if(t.dataset && t.dataset.sel === 'pick-group'){
+    const gg = groupById(t.value); if(!gg) return;
+    ui.game = primaryOf(gg); pendingLoad = null;
+    ui.ver = {q:'', kind:'', uncaught:false, shiny:false}; saveUi(); renderApp();
+  }
+  else if(t.dataset && t.dataset.sel === 'hm-group'){
+    const gg = groupById(t.value); if(!gg) return;
+    ui.hmGame = primaryOf(gg); ui.hm = {q:'', moves:[]}; saveUi(); renderApp(); window.scrollTo(0, 0);
+  }
   else if(t.id === 'impFile'){ handleImportFile(t.files && t.files[0]); t.value = ''; }
 });
 
@@ -2854,7 +2875,7 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.4',
+  version: '2.4.5',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,

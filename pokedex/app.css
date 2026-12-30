@@ -1495,3 +1495,21 @@ body.slot-drag-active{user-select:none; -webkit-user-select:none; touch-action:n
   .slots .slot.just-picked, .slots .slot.just-picked .spr,
   .slots .slot.just-swapped, .slots .slot.just-swapped .spr{animation:none !important}
 }
+
+/* ═════════ v15: 세대·작품 드롭다운 선택 (2026-12-31) ═════════ */
+.gsel-wrap{position:relative; margin-bottom:10px}
+.gsel-wrap::after{
+  content:""; position:absolute; right:14px; top:50%; width:8px; height:8px; margin-top:-6px;
+  border-right:2px solid var(--accent); border-bottom:2px solid var(--accent);
+  transform:rotate(45deg); pointer-events:none;
+}
+.sel.gsel{
+  width:100%; min-height:44px; padding:10px 40px 10px 14px;
+  appearance:none; -webkit-appearance:none;
+  background:var(--card); color:var(--ink);
+  border:1px solid var(--line2); border-radius:var(--radius);
+  font-size:14.5px; font-weight:700; letter-spacing:-.015em;
+  cursor:pointer; transition:border-color .18s ease, background-color .18s ease;
+}
+.sel.gsel:focus{outline:none; border-color:var(--accent); background:var(--card2)}
+.sel.gsel option{background:#121216; color:#F3F0EA}
