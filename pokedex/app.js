@@ -2985,7 +2985,7 @@ function syncRefresh(){
   window.PK_SYNC_AUTOSTART();
 }
 window.PK_APP = {
-  version: '2.4.8',
+  version: '2.4.9',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
