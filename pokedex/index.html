@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0A0A0C">
+<title>포켓몬 도감 · 명예의 전당</title>
+<meta name="description" content="포켓몬 도감 · 명예의 전당 — 9세대 클리어 진행, 1,025마리 도감, 버전별 플레이 멤버와 오늘 추천 멤버">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="포켓몬 도감">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <div class="lens" aria-hidden="true">
+      <svg viewBox="0 0 42 42">
+        <circle cx="21" cy="21" r="18" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.5"/>
+        <circle id="lensArc" cx="21" cy="21" r="13.5" fill="none" stroke="#D9B27C" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 84.8" transform="rotate(-90 21 21)"/>
+        <circle cx="21" cy="21" r="5" fill="#0A0A0C" stroke="rgba(217,178,124,.55)" stroke-width="1.2"/>
+        <circle id="lensDot" cx="21" cy="21" r="2" fill="#C2562D"/>
+      </svg>
+    </div>
+    <div class="grow">
+      <h1>포켓몬 도감</h1>
+      <p id="hdrSub">명예의 전당 · 도감작</p>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <button id="btnDday" class="dday-chip" type="button" aria-label="뱅크 종료까지 남은 시간 — 체크리스트 열기">뱅크 <b class="js-dday">D-65</b></button>
+    <button id="btnBackup" class="icon-btn" type="button" aria-label="백업·설정">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="view" aria-live="polite"></main>
+
+<nav id="tabbar" aria-label="주요 화면">
+  <button class="tab" type="button" data-act="goto" data-tab="home">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h5v-6h3v6h5V10"/></svg>
+    <span>홈</span><span class="dot"></span>
+  </button>
+  <button class="tab" type="button" data-act="goto" data-tab="dex">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h6"/><path d="M15 12h6"/><circle cx="12" cy="12" r="2.6"/></svg>
+    <span>도감</span><span class="dot"></span>
+  </button>
+  <button class="tab" type="button" data-act="goto" data-tab="ver">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v4h8V3"/><path d="M8 14h8"/><path d="M8 17.5h5"/></svg>
+    <span>버전</span><span class="dot"></span>
+  </button>
+  <button class="tab" type="button" data-act="goto" data-tab="hof">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4"/><path d="M17 6h3a3 3 0 0 1-3 4"/><path d="M12 14v4"/><path d="M8 20h8"/></svg>
+    <span>전당</span><span class="dot"></span>
+  </button>
+  <button class="tab" type="button" data-act="goto" data-tab="hm">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>
+    <span>비전</span><span class="dot"></span>
+  </button>
+  <button class="tab" type="button" data-act="goto" data-tab="check">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+    <span>체크</span><span class="dot"></span>
+  </button>
+</nav>
+
+<button id="btnTop" class="fab-top" type="button" aria-label="맨 위로" title="맨 위로">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></svg>
+</button>
+
+<div id="modalRoot"></div>
+<div id="lockRoot"></div>
+<div id="toast" role="status"></div>
+
+<script src="data/dex.js"></script>
+<script src="data/games.js"></script>
+<script src="data/hof.js"></script>
+<script src="data/hm.js"></script>
+<script src="data/checks.js"></script>
+<script src="data/events.js"></script>
+<script src="data/versions.js"></script>
+<script src="data/parties.js"></script>
+<script src="data/wiki_meta.js"></script>
+<script src="data/dex_lore.js"></script>
+<script src="data/regional_forms.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
