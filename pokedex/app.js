@@ -254,6 +254,40 @@ function sprStyle(id, shiny, size){
 }
 function spr(id, shiny, size){ return '<span class="spr" style="' + sprStyle(id, shiny, size) + '" aria-hidden="true"></span>'; }
 
+/* ───────── v21: 세대별 전국도감 (독립 기록 · 지역도감 + 전국도감 해금) ─────────
+   · 세대마다 전국도감 범위(#1~#GEN_MAX)를 따로 가진다. 포획 체크는 pk.gd.<세대>.<전국번호>에 저장.
+   · 같은 세대 안의 여러 버전(예: 루비·사파이어·에메랄드, 썬·울트라썬)은 하나의 세대 도감 기록을 공유한다.
+   · 세대 대표(메인 묶음)의 지역도감을 위 섹션에, 그 세대 전국도감 범위에서 지역도감 밖인 종은
+     아래 '전국도감 해금' 섹션에 둔다. (3세대: 호연도감 + 호연 외 · 전국도감 해금) */
+const GEN_MAX = {1:151, 2:251, 3:386, 4:493, 5:649, 6:721, 7:809, 8:905, 9:1025};
+const GEN_SHEETS = {};
+const GEN_INFO = (function(){
+  for(let g = 1; g <= 9; g++) GEN_SHEETS[g] = GCODES.filter(function(code){ return META_BY[code].gen === g; });
+  const out = {};
+  for(let g = 1; g <= 9; g++){
+    const groups = VGROUPS.filter(function(x){ return x.gen === g && x.kind !== 'soon'; });
+    const grp = groups.filter(function(x){ return x.kind === 'main'; })[0] || groups[0] || null;
+    const sheet = (grp && grp.dexCode && ROWS[grp.dexCode]) ? grp.dexCode : (GEN_SHEETS[g][0] || null);
+    const meta = sheet ? META_BY[sheet] : null;
+    const rows = sheet ? ROWS[sheet] : [];
+    const nats = []; const seen = new Set(); const localByNat = {};
+    rows.forEach(function(r){ if(!seen.has(r.nat)){ seen.add(r.nat); nats.push(r.nat); localByNat[r.nat] = r.local; } });
+    const extras = [];
+    for(let n = 1; n <= GEN_MAX[g]; n++){ if(!seen.has(n)) extras.push(n); }
+    out[g] = {
+      gen:g, max:GEN_MAX[g], group:grp, sheet:sheet,
+      dexName: meta ? meta.dexName : (g + '세대 도감'),
+      label: grp ? grp.label : (g + '세대'),
+      region: grp ? grp.region : (g + '세대'),
+      vcode: (grp && grp.dexCode && VER_BY[grp.dexCode]) ? grp.dexCode : ((grp && grp.versions && grp.versions[0]) ? grp.versions[0].code : ''),
+      nats: nats, localByNat: localByNat, extras: extras
+    };
+  }
+  return out;
+})();
+function genOfVersion(code){ const v = VER_BY[code]; return (v && v.group) ? v.group.gen : 0; }
+function genOfSpecies(id){ const d = DEXA[id]; return d ? d.gen : 0; }
+
 /* 타입 배지 색 — 글자 대비 4.5:1 이상이 되도록 조정 (v9) */
 const TCOL = {'노말':'#7b7466','불꽃':'#c15424','물':'#3476c5','전기':'#d4a400','풀':'#33853c','얼음':'#3aa9bf','격투':'#b8462b','독':'#8b3a96','땅':'#b38d33','비행':'#6370b8','에스퍼':'#bf4c7d','벌레':'#697d15','바위':'#978740','고스트':'#5f4c87','드래곤':'#4c4bc0','악':'#534233','강철':'#698294','페어리':'#ab5796'};
 const TDARK = {'전기':1,'얼음':1,'땅':1,'바위':1,'강철':1};
@@ -289,8 +323,9 @@ function rowLine(r){
    값이 바뀔 때마다 PK_SYNC(동기화 어댑터, sync.js)에 알린다 — 어댑터가 없으면 아무 일도 하지 않음. */
 const STORE_PREFIX = (window.PK_CONFIG && window.PK_CONFIG.storagePrefix) || 'pk.';
 const STORAGE_KEYS = {
-  dex:   'pk.d.<전국도감번호> — 1 포획 · 2 이로치 비트마스크',
-  game:  'pk.g.<버전코드>.<블록번호> — 64종 단위 포획/이로치 비트 문자열',
+  gdex:  'pk.gd.<세대>.<전국도감번호> — 세대별 전국도감 1 포획 · 2 이로치 비트마스크 (v21)',
+  dex:   'pk.d.<전국도감번호> — 예전 전국도감 수동 등록 비트마스크 (읽기·마이그레이션용으로 보존)',
+  game:  'pk.g.<버전코드>.<블록번호> — 예전 버전 도감 비트 문자열 (읽기·마이그레이션용으로 보존)',
   hof:   'pk.hof.<버전코드> — JSON {tid,date,clear,memo,party[6],puser}',
   miss:  'pk.ms.<항목id> — 미스어블 체크',
   bank:  'pk.bk.<항목id> — 뱅크 체크리스트',
@@ -336,7 +371,9 @@ function lsSet(k, v){ return Storage.set(k, v); }
 function lsDel(k){ Storage.del(k); }
 
 const CHUNK = 64;
-let dexManual = {};
+/* v21: 세대별 전국도감이 기록의 원본이다. genDex[세대][전국번호] = 비트마스크(1 포획 · 2 이로치)
+   버전 도감(gameState[시트])은 같은 세대 기록을 시트 행 순서로 비춘 캐시 — 같은 세대의 여러 버전이 하나의 기록을 공유한다. */
+let genDex = {};
 let gameState = {};
 let hofState = {};
 let msState = new Set();
@@ -344,30 +381,91 @@ let bkState = new Set();
 let evState = new Set();
 let badgeState = {};   // 버전코드 → Set(획득한 배지 id)
 
-function initState(){
-  dexManual = {};
-  DEX.forEach(function(r){
-    const raw = lsGet('pk.d.' + r[0]);
-    if(raw != null){
-      const v = parseInt(raw, 10);
-      if(v) dexManual[r[0]] = v;
-    } else if(r[3] === 1 || r[3] === 2){
-      dexManual[r[0]] = (r[0] === 154) ? 3 : 1;
+function genBits(g, id){ return (genDex[g] && genDex[g][id]) || 0; }
+function genCaught(g, id){ return !!(genBits(g, id) & 1); }
+function genShiny(g, id){ return !!(genBits(g, id) & 2); }
+/* 호환용 — 세대를 따로 주지 않으면 그 포켓몬의 원래 세대 기록을 본다 */
+function dexCaught(id){ return genCaught(genOfSpecies(id), id); }
+function dexShiny(id){ return genShiny(genOfSpecies(id), id); }
+function genDexHasKeys(){
+  try{ for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.indexOf('pk.gd.') === 0) return true; } }catch(e){}
+  return false;
+}
+function genDexMigrated(){ try{ return localStorage.getItem('pk.mig.gd.v1') === '1'; }catch(e){ return true; } }
+function loadGenDex(){
+  genDex = {};
+  for(let g = 1; g <= 9; g++) genDex[g] = {};
+  try{
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i); if(!k || k.indexOf('pk.gd.') !== 0) continue;
+      const parts = k.slice(6).split('.'); const g = parseInt(parts[0], 10), id = parseInt(parts[1], 10);
+      if(g >= 1 && g <= 9 && id >= 1 && id <= 1025){ const v = parseInt(localStorage.getItem(k), 10) || 0; if(v) genDex[g][id] = v & 3; }
     }
+  }catch(e){}
+  if(!genDexHasKeys() && !genDexMigrated()) migrateGenDex();
+}
+/* v21 일회성 마이그레이션 — 기존 pk.d(전국도감 수동) · pk.g(버전 게임 체크) · 예전 초기 시드(레드/실버/바이올렛)를
+   세대별 기록으로 옮긴다. 기존 키(pk.d.* · pk.g.*)는 지우지 않고 그대로 남겨 되돌리기·백업 호환을 지킨다. */
+function migrateGenDex(){
+  function put(g, id, bits){ if(g >= 1 && g <= 9 && id >= 1 && id <= 1025 && bits) genDex[g][id] = (genDex[g][id] || 0) | (bits & 3); }
+  /* 1) 명시적으로 저장된 pk.d.<전국번호> → 그 포켓몬의 원래 세대 */
+  for(let id = 1; id <= 1025; id++){
+    const raw = lsGet('pk.d.' + id);
+    if(raw != null){ const v = parseInt(raw, 10) || 0; if(v) put(DEXA[id].gen, id, v); }
+  }
+  /* 2) 예전 초기값(저장 키가 없을 때만 보이던 값) — 교차 세대 오염 없이 원래 세대에만 */
+  for(let id = 1; id <= 151; id++){ if(lsGet('pk.d.' + id) == null) put(1, id, 1); }
+  for(let id = 152; id <= 251; id++){ if(lsGet('pk.d.' + id) == null) put(2, id, id === 154 ? 3 : 1); }
+  /* 3) 버전 시트에 명시적으로 저장된 pk.g.<시트>.<블록> → 그 시트의 세대 */
+  GCODES.forEach(function(code){
+    const meta = META_BY[code]; const rows = ROWS[code]; const n = rows.length; const nch = Math.ceil(n / CHUNK);
+    const expChunk = new Set();
+    for(let c = 0; c < nch; c++){
+      const raw = lsGet('pk.g.' + code + '.' + c); if(raw == null) continue;
+      expChunk.add(c);
+      for(let k = 0; k < raw.length && c * CHUNK + k < n; k++){
+        const d = parseInt(raw[k], 10); if(!d) continue;
+        put(meta.gen, rows[c * CHUNK + k].nat, d);
+      }
+    }
+    /* 4) 예전 초기값은 사용자가 직접 저장한 적 없는 블록에만 적용:
+       레드(관동 151) · 실버(성도 신규 152~251 · #154 이로치) · 바이올렛(held0 400종) */
+    rows.forEach(function(r, i){
+      if(expChunk.has(Math.floor(i / CHUNK))) return;
+      if(r.held0) put(meta.gen, r.nat, 1);
+      if(code === 'R') put(1, r.nat, 1);
+      if(code === 'S' && DEXA[r.nat].gen === 2) put(2, r.nat, r.nat === 154 ? 3 : 1);
+    });
   });
+  for(let g = 1; g <= 9; g++){
+    Object.keys(genDex[g]).forEach(function(id){ const v = genDex[g][id]; if(v) lsSet('pk.gd.' + g + '.' + id, String(v)); });
+  }
+  try{ localStorage.setItem('pk.mig.gd.v1', '1'); }catch(e){}
+}
+function writeGenDex(g, nat, val){
+  if(val){ genDex[g][nat] = val & 3; lsSet('pk.gd.' + g + '.' + nat, String(val & 3)); }
+  else { delete genDex[g][nat]; lsDel('pk.gd.' + g + '.' + nat); }
+}
+/* 세대 기록이 바뀌면 같은 세대 모든 버전 시트 캐시(gameState)도 함께 맞춘다 */
+function syncGameStateNat(g, nat){
+  const bits = genBits(g, nat);
+  (GEN_SHEETS[g] || []).forEach(function(code){
+    const r = ROW_BY_NAT[code].get(nat); if(!r) return;
+    if(gameState[code]) gameState[code][r.i] = bits;
+  });
+}
+function toggleGenDexBit(g, id, bit){
+  const cur = genBits(g, id); const next = (cur & bit) ? (cur & ~bit) : (cur | bit);
+  writeGenDex(g, id, next);
+  syncGameStateNat(g, id);
+  return next;
+}
+function initState(){
+  loadGenDex();
   gameState = {};
   GCODES.forEach(function(code){
-    const rows = ROWS[code]; const n = rows.length; const arr = new Uint8Array(n);
-    const baseCaught = (code === 'R' || code === 'S');
-    for(let i = 0; i < n; i++){
-      if(rows[i].held0 || baseCaught) arr[i] |= 1;
-      if(code === 'S' && rows[i].nat === 154) arr[i] |= 2;
-    }
-    const nch = Math.ceil(n / CHUNK);
-    for(let c = 0; c < nch; c++){
-      const v = lsGet('pk.g.' + code + '.' + c);
-      if(v != null){ for(let k = 0; k < v.length && c * CHUNK + k < n; k++){ const d = parseInt(v[k], 10); if(!isNaN(d)) arr[c * CHUNK + k] = d; } }
-    }
+    const meta = META_BY[code]; const rows = ROWS[code]; const n = rows.length; const arr = new Uint8Array(n);
+    for(let i = 0; i < n; i++) arr[i] = genBits(meta.gen, rows[i].nat) & 3;
     gameState[code] = arr;
   });
   hofState = {};
@@ -448,10 +546,8 @@ function ensurePlay(code){
   return st;
 }
 
-/* 진행 상태(파생) — 전국도감과 버전별 체크를 완전히 독립시킴 */
+/* 진행 상태(파생) — 세대별 전국도감(genDex)이 원본, 버전 시트(gameState)는 같은 세대 기록의 캐시 */
 let derived = { anyGame:new Uint8Array(1026), anyShiny:new Uint8Array(1026), dc:0, ds:0, genTot:new Array(10).fill(0), genC:new Array(10).fill(0), gc:{} };
-function dexCaught(id){ return !!(dexManual[id] & 1); }
-function dexShiny(id){ return !!(dexManual[id] & 2); }
 
 function recompute(){
   const ag = new Uint8Array(1026), as = new Uint8Array(1026);
@@ -468,35 +564,29 @@ function recompute(){
     gc[code] = {c:c, s:s, subs:subs};
   });
   const genTot = new Array(10).fill(0), genC = new Array(10).fill(0);
-  let dc = 0, ds = 0;
+  const caughtAny = new Uint8Array(1026), shinyAny = new Uint8Array(1026);
   for(let id = 1; id <= 1025; id++){
     const d = DEXA[id]; genTot[d.gen]++;
-    const mc = dexManual[id] || 0;
-    if(mc & 1){ dc++; genC[d.gen]++; }
-    if(mc & 2) ds++;
+    if(genCaught(d.gen, id)) genC[d.gen]++;
+    for(let g = 1; g <= 9; g++){
+      const b = genBits(g, id);
+      if(b & 1) caughtAny[id] = 1;
+      if(b & 2) shinyAny[id] = 1;
+    }
   }
-  derived = {anyGame:ag, anyShiny:as, dc:dc, ds:ds, genTot:genTot, genC:genC, gc:gc};
+  let dc = 0, ds = 0;
+  for(let id = 1; id <= 1025; id++){ if(caughtAny[id]) dc++; if(shinyAny[id]) ds++; }
+  derived = {anyGame:ag, anyShiny:as, dc:dc, ds:ds, genTot:genTot, genC:genC, gc:gc, caughtAny:caughtAny, shinyAny:shinyAny};
 }
 
-function writeChunk(code, c){
-  const arr = gameState[code]; const n = arr.length; let s = '';
-  for(let k = c * CHUNK; k < Math.min((c + 1) * CHUNK, n); k++) s += arr[k];
-  lsSet('pk.g.' + code + '.' + c, s);
-}
 function setGameBit(code, i, bit, on){
-  const st = gameState[code]; const prev = st[i];
+  const meta = META_BY[code]; const nat = ROWS[code][i].nat; const g = meta.gen;
+  const prev = genBits(g, nat);
   const next = on ? (prev | bit) : (prev & ~bit);
   if(next === prev) return false;
-  st[i] = next;
-  writeChunk(code, Math.floor(i / CHUNK));
+  writeGenDex(g, nat, next);
+  syncGameStateNat(g, nat);
   return true;
-}
-function toggleDexBit(id, bit){
-  const cur = dexManual[id] || 0;
-  const has = !!(cur & bit);
-  const next = has ? (cur & ~bit) : (cur | bit);
-  if(next) { dexManual[id] = next; lsSet('pk.d.' + id, String(next)); }
-  else { delete dexManual[id]; lsDel('pk.d.' + id); }
 }
 
 /* ───────── v10/v20: 포획 축하 애니메이션 (순수 CSS/Canvas · 외부 라이브러리 없음) ─────────
@@ -728,7 +818,8 @@ function loadUi(){
       def.dex = Object.assign(def.dex, s.dex || {});
       if('shiny' in def.dex) delete def.dex.shiny;   /* v10: 이로치만 필터 제거 */
       if(def.dex.view !== 'list' && def.dex.view !== 'grid') def.dex.view = 'grid';
-      if(['num', 'name', 'uncaught'].indexOf(def.dex.sort) < 0) def.dex.sort = 'num';
+      if(['num', 'nat', 'name', 'uncaught'].indexOf(def.dex.sort) < 0) def.dex.sort = 'num';
+      if(!/^[1-9]$/.test(String(def.dex.gen || ''))) def.dex.gen = '';
       def.ver = Object.assign(def.ver, s.ver || {});
       def.hm = Object.assign(def.hm, s.hm || {});
       def.check = Object.assign(def.check, s.check || {});
@@ -1106,7 +1197,7 @@ function homeHTML(){
       '<div><b style="color:var(--gold)">' + ds + '</b><span>✦ 이로치</span></div>' +
     '</div>' +
     '<div class="genbars">' + genbars.join('') + '</div>' +
-    '<div class="small muted" style="margin-top:8px">총 9세대가 각각 1/9(11.1%) 비중으로 합산돼 100%가 돼요. 세대·버전·전국도감이 각자 독립적으로 기록됩니다.</div>' +
+    '<div class="small muted" style="margin-top:8px">총 9세대가 각각 1/9(11.1%) 비중으로 합산돼 100%가 돼요. 세대별 전국도감이 따로 기록되고, 같은 세대의 버전들은 그 세대 도감을 함께 씁니다.</div>' +
   '</div></div>' +
 
   '<div class="sec">' + partyCard + teamCard + recCard + '</div>' + '<div class="sec"><button type="button" class="card ddaycard" style="width:100%;text-align:left" data-act="goto-check" data-sub="bank">' +
@@ -1129,12 +1220,19 @@ function homeHTML(){
 const MAG_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m19.5 19.5-3.5-3.5"/></svg>';
 const VIEW_GRID_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg>';
 const VIEW_LIST_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6.5h11"/><path d="M9 12h11"/><path d="M9 17.5h11"/><circle cx="4.7" cy="6.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="4.7" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="4.7" cy="17.5" r="1.15" fill="currentColor" stroke="none"/></svg>';
-const DEX_SORTS = [['num', '번호순'], ['name', '이름순'], ['uncaught', '미포획 우선']];
+const DEX_SORTS = [['num', '도감순'], ['nat', '전국번호순'], ['name', '이름순'], ['uncaught', '미포획 우선']];
+
+function ensureDexGen(){
+  let g = parseInt(ui.dex.gen, 10);
+  if(!(g >= 1 && g <= 9)){ g = genOfVersion(ui.game) || 1; ui.dex.gen = String(g); saveUi(); }
+  return g;
+}
+function curDexGen(){ return ensureDexGen(); }
 
 function dexHTML(){
-  const u = ui.dex;
-  const gens = ['<button type="button" class="chip small ' + (u.gen === '' ? 'on' : '') + '" data-act="dex-gen" data-v="">전체</button>'];
-  for(let g = 1; g <= 9; g++) gens.push('<button type="button" class="chip small ' + (String(u.gen) === String(g) ? 'on' : '') + '" data-act="dex-gen" data-v="' + g + '">' + g + '세대</button>');
+  const u = ui.dex; const cg = curDexGen(); const info = GEN_INFO[cg];
+  const gens = [];
+  for(let g = 1; g <= 9; g++) gens.push('<button type="button" class="chip small ' + (cg === g ? 'on' : '') + '" data-act="dex-gen" data-v="' + g + '" aria-pressed="' + (cg === g) + '">' + g + '세대</button>');
   const types = ['', '노말', '불꽃', '물', '전기', '풀', '얼음', '격투', '독', '땅', '비행', '에스퍼', '벌레', '바위', '고스트', '드래곤', '악', '강철', '페어리'].map(function(t){ return '<option value="' + t + '"' + (u.type === t ? ' selected' : '') + '>' + (t || '타입 전체') + '</option>'; }).join('');
   const sorts = DEX_SORTS.map(function(k){ return '<option value="' + k[0] + '"' + (u.sort === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('');
   const isList = u.view === 'list';
@@ -1150,6 +1248,7 @@ function dexHTML(){
       '<button type="button" class="tgl-chip reg ' + (u.regional ? 'on' : '') + '" data-act="dex-regional" aria-pressed="' + (!!u.regional) + '">리전폼</button>' +
     '</div>' +
   '</div>' +
+  '<div class="gen-dex-title"><b>' + cg + '세대 전국도감</b><span>#1–#' + info.max + ' · ' + esc(info.label) + '</span></div>' +
   '<div class="dex-sumrow" id="dexSumRow">' +
     '<div class="count-line" id="dexCount"></div>' +
     '<div class="viewseg" role="group" aria-label="보기 방식">' +
@@ -1157,94 +1256,137 @@ function dexHTML(){
       '<button type="button" class="vs-btn' + (isList ? ' on' : '') + '" data-act="dex-view" data-v="list" aria-pressed="' + isList + '" aria-label="리스트 보기" title="리스트 보기">' + VIEW_LIST_SVG + '</button>' +
     '</div>' +
   '</div>' +
-  '<div class="tap-hint">카드 탭 = 포획 토글 · 돋보기 = 상세 정보' + (isList ? ' · 상세에서 좌우 스와이프/방향키로 이동' : '') + '</div>' +
-  '<div class="dexgrid' + (isList ? ' list' : '') + '" id="dexList"></div>';
+  '<div class="tap-hint">카드 탭 = ' + cg + '세대 도감 포획 토글 · 돋보기 = 상세 정보' + (isList ? ' · 상세에서 좌우 스와이프/방향키로 이동' : '') + '</div>' +
+  '<div class="dex-sections" id="dexList"></div>';
 }
-function filterDex(){
-  const u = ui.dex; const q = String(u.q || '').trim().toLowerCase(); const qn = q.replace(/^#/, '');
-  const num = /^\d+$/.test(qn) ? parseInt(qn, 10) : null;
-  const out = [];
-  for(let id = 1; id <= 1025; id++){
-    const d = DEXA[id];
-    if(u.gen !== '' && d.gen !== +u.gen) continue;
-    if(u.type && d.t1 !== u.type && d.t2 !== u.type) continue;
-    if(u.uncaught && dexCaught(id)) continue;
-    if(u.regional && !REG_BY_ID[id]) continue;
+function filterGenDex(){
+  const g = curDexGen(); const info = GEN_INFO[g]; const u = ui.dex; const vcode = info.vcode;
+  const q = String(u.q || '').trim().toLowerCase(); const qn = q.replace(/^#/, ''); const num = /^\d+$/.test(qn) ? parseInt(qn, 10) : null;
+  function pass(d){
+    if(u.type && verTypes(d.id, vcode).indexOf(u.type) < 0) return false;
+    if(u.uncaught && genCaught(g, d.id)) return false;
+    if(u.regional && !REG_BY_ID[d.id]) return false;
     if(q){
-      if(num !== null){ if(d.id !== num) continue; }
-      else if(!matchPokeQuery(d, q)) continue;
+      if(num !== null){ if(d.id !== num) return false; }
+      else if(!matchPokeQuery(d, q)) return false;
     }
-    out.push(d);
+    return true;
   }
-  if(u.sort === 'name') out.sort(function(a, b){ return a.ko.localeCompare(b.ko, 'ko') || (a.id - b.id); });
-  else if(u.sort === 'uncaught') out.sort(function(a, b){ return ((dexCaught(a.id) ? 1 : 0) - (dexCaught(b.id) ? 1 : 0)) || (a.id - b.id); });
-  return out;
+  const main = info.nats.map(function(n){ return {d:DEXA[n], local: info.localByNat[n]}; }).filter(function(it){ return pass(it.d); });
+  const extra = info.extras.map(function(n){ return {d:DEXA[n], local:null}; }).filter(function(it){ return pass(it.d); });
+  if(u.sort === 'nat'){
+    const cmp = function(a, b){ return a.d.id - b.d.id; };
+    main.sort(cmp); extra.sort(cmp);
+  } else if(u.sort === 'name'){
+    const cmp = function(a, b){ return a.d.ko.localeCompare(b.d.ko, 'ko') || (a.d.id - b.d.id); };
+    main.sort(cmp); extra.sort(cmp);
+  } else if(u.sort === 'uncaught'){
+    const cmp = function(a, b){ return ((genCaught(g, a.d.id) ? 1 : 0) - (genCaught(g, b.d.id) ? 1 : 0)) || (a.d.id - b.d.id); };
+    main.sort(cmp); extra.sort(cmp);
+  }
+  return {gen:g, info:info, main:main, extra:extra, vcode:vcode};
 }
-function dexCardHTML(d){
-  const c = dexCaught(d.id), s = dexShiny(d.id);
-  const showShiny = s;   /* v10: 이로치로 등록한 종은 이로치 스프라이트로 (필터 없이 항상) */
+function dexCardHTML(d, g, local){
+  const gg = g || curDexGen(); const info = GEN_INFO[gg];
+  const c = genCaught(gg, d.id), s = genShiny(gg, d.id);
+  const showShiny = s;   /* 이로치로 등록한 종은 이로치 스프라이트로 */
+  const vcode = info ? info.vcode : '';
   const rfs = REG_BY_ID[d.id];
   const regDot = rfs ? '<span class="reg-dot" title="리전폼 ' + rfs.length + '종">리전</span>' : '';
-  return '<div class="dexcard' + (c ? ' caught' : ' uncaught') + (s ? ' shinyc' : '') + '" data-id="' + d.id + '">' +
-    '<button type="button" class="dex-card-btn" data-act="dex-quick-caught" data-id="' + d.id + '" aria-label="#' + pad4(d.id) + ' ' + esc(d.ko) + (c ? ' 포획 해제' : ' 포획 체크') + '">' +
+  const types = vcode ? verTypes(d.id, vcode) : [d.t1, d.t2].filter(Boolean);
+  const sprHtml = vcode ? verSpr(d.id, vcode, showShiny, 64) : spr(d.id, showShiny, 64);
+  return '<div class="dexcard' + (c ? ' caught' : ' uncaught') + (s ? ' shinyc' : '') + '" data-id="' + d.id + '" data-gen="' + gg + '">' +
+    '<button type="button" class="dex-card-btn" data-act="dex-quick-caught" data-id="' + d.id + '" data-gen="' + gg + '" aria-label="' + gg + '세대 도감 #' + pad4(d.id) + ' ' + esc(d.ko) + (c ? ' 포획 해제' : ' 포획 체크') + '">' +
       '<span class="no">#' + pad4(d.id) + regDot + '</span>' +
       '<span class="marks">' + '<span class="mk ball' + (c ? ' on' : ' off') + '">' + pokeballSvg(c, 16) + '</span>' + (s ? '<span class="mk s">✦</span>' : '') + '</span>' +
-      '<span class="dex-spr-wrap">' + spr(d.id, showShiny, 64) + '</span>' +
+      '<span class="dex-spr-wrap">' + sprHtml + '</span>' +
       '<span class="nm">' + esc(d.ko) + '</span>' +
-      '<span class="ty">' + tpill(d.t1) + (d.t2 ? tpill(d.t2) : '') + '</span>' +
+      '<span class="ty">' + types.map(tpill).join('') + '</span>' +
     '</button>' +
-    '<button type="button" class="dex-mag" data-act="dex-open" data-id="' + d.id + '" aria-label="' + esc(d.ko) + ' 상세 정보">' + MAG_SVG + '</button>' +
+    '<button type="button" class="dex-mag" data-act="dex-open" data-id="' + d.id + '" data-gen="' + gg + '" aria-label="' + esc(d.ko) + ' 상세 정보">' + MAG_SVG + '</button>' +
   '</div>';
 }
 /* 리스트 뷰 — 한 줄에 스프라이트·번호·이름·타입 배지·몬스터볼 */
-function dexRowHTML(d){
-  const c = dexCaught(d.id), s = dexShiny(d.id);
-  const showShiny = s;   /* v10: 이로치로 등록한 종은 이로치 스프라이트로 (필터 없이 항상) */
+function dexRowHTML(d, g, local){
+  const gg = g || curDexGen(); const info = GEN_INFO[gg];
+  const c = genCaught(gg, d.id), s = genShiny(gg, d.id);
+  const vcode = info ? info.vcode : '';
   const rfs = REG_BY_ID[d.id];
   const regDot = rfs ? '<span class="reg-dot" title="리전폼 ' + rfs.length + '종">리전</span>' : '';
-  return '<div class="dexrow' + (c ? ' caught' : ' uncaught') + (s ? ' shinyc' : '') + '" data-id="' + d.id + '">' +
-    '<button type="button" class="dex-row-btn" data-act="dex-quick-caught" data-id="' + d.id + '" aria-label="#' + pad4(d.id) + ' ' + esc(d.ko) + (c ? ' 포획 해제' : ' 포획 체크') + '">' +
-      '<span class="dr-spr">' + spr(d.id, showShiny, 44) + '</span>' +
+  const types = vcode ? verTypes(d.id, vcode) : [d.t1, d.t2].filter(Boolean);
+  const sprHtml = vcode ? verSpr(d.id, vcode, s, 44) : spr(d.id, s, 44);
+  const localTag = (local != null && info) ? '<span class="kbadge">' + esc(info.region) + ' #' + String(local).padStart(3, '0') + '</span>' : '';
+  return '<div class="dexrow' + (c ? ' caught' : ' uncaught') + (s ? ' shinyc' : '') + '" data-id="' + d.id + '" data-gen="' + gg + '">' +
+    '<button type="button" class="dex-row-btn" data-act="dex-quick-caught" data-id="' + d.id + '" data-gen="' + gg + '" aria-label="' + gg + '세대 도감 #' + pad4(d.id) + ' ' + esc(d.ko) + (c ? ' 포획 해제' : ' 포획 체크') + '">' +
+      '<span class="dr-spr">' + sprHtml + '</span>' +
       '<span class="dr-info">' +
-        '<span class="dr-l1"><span class="dr-no">#' + pad4(d.id) + '</span>' + regDot + '<span class="dr-nm">' + esc(d.ko) + '</span>' + (s ? '<span class="dr-s">✦</span>' : '') + '</span>' +
-        '<span class="dr-ty">' + tpill(d.t1) + (d.t2 ? tpill(d.t2) : '') + '</span>' +
+        '<span class="dr-l1"><span class="dr-no">#' + pad4(d.id) + '</span>' + localTag + regDot + '<span class="dr-nm">' + esc(d.ko) + '</span>' + (s ? '<span class="dr-s">✦</span>' : '') + '</span>' +
+        '<span class="dr-ty">' + types.map(tpill).join('') + '</span>' +
       '</span>' +
       '<span class="dr-ball">' + pokeballSvg(c, 22) + '</span>' +
     '</button>' +
-    '<button type="button" class="dex-mag dr-mag" data-act="dex-open" data-id="' + d.id + '" aria-label="' + esc(d.ko) + ' 상세 정보">' + MAG_SVG + '</button>' +
+    '<button type="button" class="dex-mag dr-mag" data-act="dex-open" data-id="' + d.id + '" data-gen="' + gg + '" aria-label="' + esc(d.ko) + ' 상세 정보">' + MAG_SVG + '</button>' +
   '</div>';
 }
-/* 현재 필터 기준 요약 — 포획 N / 전체 M (남은 K종) */
-function dexSummaryHTML(list){
+function genDexSectionTexts(f){
+  const g = f.gen, info = f.info;
+  let mainC = 0, extraC = 0;
+  info.nats.forEach(function(n){ if(genCaught(g, n)) mainC++; });
+  info.extras.forEach(function(n){ if(genCaught(g, n)) extraC++; });
+  const filt = (f.main.length !== info.nats.length || f.extra.length !== info.extras.length);
+  const mainSub = esc(info.label) + ' · ' + info.nats.length + '종 · 포획 ' + mainC + '/' + info.nats.length + (filt ? ' · 표시 ' + f.main.length : '');
+  const extraSub = '#1–#' + info.max + ' 중 ' + esc(info.region) + '도감 밖 · ' + info.extras.length + '종 · 포획 ' + extraC + '/' + info.extras.length + (filt ? ' · 표시 ' + f.extra.length : '');
+  return {mainCaught:mainC, extraCaught:extraC, mainSub:mainSub, extraSub:extraSub};
+}
+/* 현재 세대 기준 요약 — 포획 N / 전체 M (남은 K종) */
+function dexSummaryHTML(f){
+  const g = f.gen, info = f.info;
   let caught = 0, shiny = 0;
-  for(let i = 0; i < list.length; i++){ const id = list[i].id; if(dexCaught(id)) caught++; if(dexShiny(id)) shiny++; }
-  const total = list.length, remain = total - caught;
+  for(let id = 1; id <= info.max; id++){ if(genCaught(g, id)) caught++; if(genShiny(g, id)) shiny++; }
+  const total = info.max, remain = total - caught;
   const p = total ? caught / total * 100 : 0;
-  const filtered = total !== 1025;
+  const shown = f.main.length + f.extra.length;
+  const filtered = shown !== total;
   return '<div class="ds-main">' +
       '<span class="ds-item"><span class="ds-k">포획</span> <b>' + caught.toLocaleString('ko-KR') + '</b></span>' +
       '<span class="ds-sep" aria-hidden="true">/</span>' +
       '<span class="ds-item"><span class="ds-k">전체</span> <b>' + total.toLocaleString('ko-KR') + '</b></span>' +
       '<span class="ds-remain">(남은 <b>' + remain.toLocaleString('ko-KR') + '</b>종)</span>' +
     '</div>' +
-    '<div class="ds-sub">' + (filtered ? '필터 ' + total.toLocaleString('ko-KR') + '마리 · 전체 1,025 · ' : '') + '✦ 이로치 ' + shiny + '</div>' +
+    '<div class="ds-sub">' + g + '세대 전국도감 (#1–#' + total + ')' + (filtered ? ' · 필터 ' + shown.toLocaleString('ko-KR') + '마리' : '') + ' · ✦ 이로치 ' + shiny + '</div>' +
     '<div class="bar ds-bar"><i style="width:' + p.toFixed(1) + '%;background:' + pctColor(p) + '"></i></div>';
 }
 function updateDexCount(){
   const cnt = $('#dexCount'); if(!cnt) return;
-  cnt.innerHTML = dexSummaryHTML(filterDex());
+  cnt.innerHTML = dexSummaryHTML(filterGenDex());
+}
+function updateGenDexSectionCounts(f){
+  const t = genDexSectionTexts(f);
+  const m = document.querySelector('#dexList .dex-sec[data-sec="main"] .dex-sec-sub'); if(m) m.innerHTML = t.mainSub;
+  const x = document.querySelector('#dexList .dex-sec[data-sec="extra"] .dex-sec-sub'); if(x) x.innerHTML = t.extraSub;
 }
 function updateDexList(){
-  const list = filterDex();
+  const f = filterGenDex(); const g = f.gen; const info = f.info;
   const el = $('#dexList'); if(!el) return;
   const isList = ui.dex.view === 'list';
-  el.className = 'dexgrid' + (isList ? ' list' : '');
-  el.innerHTML = list.map(isList ? dexRowHTML : dexCardHTML).join('') || '<div class="empty">조건에 맞는 포켓몬이 없어요.</div>';
+  const t = genDexSectionTexts(f);
+  const sec = function(key, title, sub, items){
+    const cards = items.length ? items.map(function(it){ return isList ? dexRowHTML(it.d, g, it.local) : dexCardHTML(it.d, g); }).join('') : '<div class="empty">조건에 맞는 포켓몬이 없어요.</div>';
+    return '<section class="dex-sec" data-sec="' + key + '">' +
+      '<div class="dex-sec-h"><h3>' + title + '</h3><span class="dex-sec-sub">' + sub + '</span></div>' +
+      '<div class="dexgrid' + (isList ? ' list' : '') + '">' + cards + '</div>' +
+    '</section>';
+  };
+  let html = '';
+  if(info.nats.length) html += sec('main', '<span class="dex-sec-nm">' + esc(info.dexName) + '</span><i class="dex-sec-tag">지역도감</i>', t.mainSub, f.main);
+  if(info.extras.length) html += sec('extra', '<span class="dex-sec-nm">' + esc(info.region) + ' 외 · 전국도감 해금</span><i class="dex-sec-tag">추가</i>', t.extraSub, f.extra);
+  el.innerHTML = html || '<div class="empty">조건에 맞는 포켓몬이 없어요.</div>';
   updateDexCount();
 }
 /* 카드 하나·행 하나의 포획 표시만 제자리 갱신 */
-function updateDexItemEl(id){
-  const c = dexCaught(id), s = dexShiny(id);
+function updateDexItemEl(id, g){
+  const gg = g || curDexGen();
+  const c = genCaught(gg, id), s = genShiny(gg, id);
   const card = document.querySelector('.dexcard[data-id="' + id + '"]');
   if(card){
     card.classList.toggle('caught', c); card.classList.toggle('uncaught', !c);
@@ -1252,7 +1394,7 @@ function updateDexItemEl(id){
     const marks = card.querySelector('.marks');
     if(marks) marks.innerHTML = '<span class="mk ball' + (c ? ' on' : ' off') + '">' + pokeballSvg(c, 16) + '</span>' + (s ? '<span class="mk s">✦</span>' : '');
     const btn = card.querySelector('.dex-card-btn');
-    if(btn) btn.setAttribute('aria-label', '#' + pad4(id) + ' ' + DEXA[id].ko + (c ? ' 포획 해제' : ' 포획 체크'));
+    if(btn) btn.setAttribute('aria-label', gg + '세대 도감 #' + pad4(id) + ' ' + DEXA[id].ko + (c ? ' 포획 해제' : ' 포획 체크'));
   }
   const row = document.querySelector('.dexrow[data-id="' + id + '"]');
   if(row){
@@ -1260,12 +1402,15 @@ function updateDexItemEl(id){
     const ball = row.querySelector('.dr-ball'); if(ball) ball.innerHTML = pokeballSvg(c, 22);
     const sEl = row.querySelector('.dr-s'); if(sEl) sEl.style.display = s ? '' : 'none';
     const btn = row.querySelector('.dex-row-btn');
-    if(btn) btn.setAttribute('aria-label', '#' + pad4(id) + ' ' + DEXA[id].ko + (c ? ' 포획 해제' : ' 포획 체크'));
+    if(btn) btn.setAttribute('aria-label', gg + '세대 도감 #' + pad4(id) + ' ' + DEXA[id].ko + (c ? ' 포획 해제' : ' 포획 체크'));
   }
 }
-function refreshDexAfterToggle(id){
+function refreshDexAfterToggle(id, g){
+  const gg = g || curDexGen();
   if(ui.dex.uncaught || ui.dex.sort === 'uncaught'){ updateDexList(); return; }
-  updateDexItemEl(id); updateDexCount();
+  updateDexItemEl(id, gg);
+  updateDexCount();
+  updateGenDexSectionCounts(filterGenDex());
 }
 
 /* ───────── 버전 도감 ───────── */
@@ -1585,10 +1730,11 @@ function renderDexModal(dir){
   const rf = vcode ? verForm(id, vcode) : null;
   const dTypes = rf ? [rf.t1, rf.t2].filter(Boolean) : [d.t1, d.t2].filter(Boolean);
   const tc = TCOL[dTypes[0]] || '#D9B27C';
-  const c = dexCaught(id), s = dexShiny(id);
-  const manC = !!(dexManual[id] & 1);
+  const gen = modalCtx.gen || d.gen;
+  const c = genCaught(gen, id), s = genShiny(gen, id);
+  const manC = !!(genBits(gen, id) & 1);
   const gcCodes = [], gsCodes = [];
-  GCODES.forEach(function(code){ const r = ROW_BY_NAT[code].get(id); if(!r) return; const b = gameState[code][r.i]; if(b & 1) gcCodes.push(code); if(b & 2) gsCodes.push(code); });
+  (GEN_SHEETS[gen] || []).forEach(function(code){ const r = ROW_BY_NAT[code].get(id); if(!r) return; const b = gameState[code][r.i]; if(b & 1) gcCodes.push(code); if(b & 2) gsCodes.push(code); });
 
   const gl = [];
   GCODES.forEach(function(code, gi){
@@ -1627,8 +1773,9 @@ function renderDexModal(dir){
       '<button type="button" class="tgl duo-btn shiny' + (s ? ' on' : '') + '" data-act="dex-shiny-t" data-id="' + id + '">' + (s ? '✦ 포획' : '✦ 포획') + '</button>' +
     '</div>' +
   '</div>' +
-  '<div class="small muted" style="margin-top:8px">게임 체크 포획: ' + (gcCodes.length ? gcCodes.map(function(x){ return BADGE[x]; }).join(' · ') : '없음') +
-    ' · 직접 등록: ' + (manC ? 'O' : 'X') + (gsCodes.length ? ' · 이로치: ' + gsCodes.map(function(x){ return BADGE[x]; }).join(' · ') : '') + '</div>' +
+  '<div class="small muted" style="margin-top:8px"><b>' + gen + '세대 전국도감</b>: ' + (manC ? '포획 O' : '미포획') +
+    ' · ' + gen + '세대 게임 체크: ' + (gcCodes.length ? gcCodes.map(function(x){ return BADGE[x]; }).join(' · ') : '없음') +
+    (gsCodes.length ? ' · 이로치: ' + gsCodes.map(function(x){ return BADGE[x]; }).join(' · ') : '') + '</div>' +
   '<div class="msec"><h4>진화</h4><div class="evoline">' + buildChain(id) + '</div></div>' +
   regionalSectionHTML(id, vcode) +
   dexLoreHTML(id, d) +
@@ -2146,10 +2293,12 @@ function checkHTML(){
 /* ───────── 백업 · 설정 ───────── */
 let pendingImport = null;
 function stateCounts(){
-  const c = {dex:0, game:0, hof:0, play:0, ms:0, bk:0, ev:0, badges:0};
+  const c = {gdex:0, dex:0, game:0, rf:0, hof:0, play:0, ms:0, bk:0, ev:0, badges:0};
   Storage.keys().forEach(function(k){
-    if(k.indexOf('pk.d.') === 0) c.dex++;
+    if(k.indexOf('pk.gd.') === 0) c.gdex++;
+    else if(k.indexOf('pk.d.') === 0) c.dex++;
     else if(k.indexOf('pk.g.') === 0) c.game++;
+    else if(k.indexOf('pk.rf.') === 0) c.rf++;
     else if(k.indexOf('pk.hof.') === 0){ c.hof++; const code = k.slice(7); if(userParty[code]) c.play++; }
     else if(k.indexOf('pk.ms.') === 0) c.ms++;
     else if(k.indexOf('pk.bk.') === 0) c.bk++;
@@ -2157,6 +2306,26 @@ function stateCounts(){
     else if(k.indexOf('pk.badges.') === 0) c.badges++;
   });
   return c;
+}
+/* 예전 백업(pk.d.* · pk.g.*)을 v21 세대별 기록(pk.gd.*)으로 합치기 — 이미 세대 기록이 있는 기기에 예전 스냅샷을 불러올 때 */
+function mergeLegacySnapshot(map){
+  let touched = 0;
+  Object.keys(map).forEach(function(k){
+    const v = map[k]; if(typeof v !== 'string') return; let m;
+    if((m = /^pk\.d\.(\d+)$/.exec(k))){
+      const id = +m[1]; const b = parseInt(v, 10) || 0;
+      if(!DEXA[id] || !b) return;
+      const g = DEXA[id].gen; writeGenDex(g, id, genBits(g, id) | b); touched++;
+    } else if((m = /^pk\.g\.([A-Za-z]+)\.(\d+)$/.exec(k))){
+      const code = m[1], c = +m[2]; if(!META_BY[code] || !ROWS[code]) return;
+      const rows = ROWS[code]; const g = META_BY[code].gen;
+      for(let i = 0; i < v.length && c * CHUNK + i < rows.length; i++){
+        const d = parseInt(v[i], 10); if(!d) continue;
+        const nat = rows[c * CHUNK + i].nat; writeGenDex(g, nat, genBits(g, nat) | d); touched++;
+      }
+    }
+  });
+  return touched;
 }
 /* 스냅샷({pk.* 키: 문자열값})을 로컬에 합친다 — 가져오기·클라우드 동기화 공용. 반환값: 반영한 키 수 */
 function importSnapshot(map, opts){
@@ -2167,6 +2336,10 @@ function importSnapshot(map, opts){
     if(!Storage.validKey(k) || typeof map[k] !== 'string') return;
     try{ localStorage.setItem(k, map[k]); n++; }catch(e){}
   });
+  const keys = Object.keys(map);
+  const hasGd = keys.some(function(k){ return k.indexOf('pk.gd.') === 0; });
+  const hasLegacy = keys.some(function(k){ return k.indexOf('pk.d.') === 0 || k.indexOf('pk.g.') === 0; });
+  if(n && hasLegacy && !hasGd && genDexHasKeys()) mergeLegacySnapshot(map);
   if(n){ initState(); recompute(); }
   return n;
 }
@@ -2178,7 +2351,7 @@ function renderBackup(){
     '<div class="small muted">체크 기록을 JSON으로 내보내고 불러올 수 있어요. GitHub Pages(sdhokor/pokedex)로 옮겨도 같은 JSON 그대로 이식됩니다.</div></div>' +
     '<button type="button" class="mclose-x" data-act="mclose" aria-label="닫기">×</button></div>' +
   '<div class="bk-sec"><h4>진행률 JSON</h4>' +
-    '<div class="small" style="margin-bottom:8px">전국도감 직접 등록 ' + c.dex + ' · 버전 체크 ' + c.game + '블록 · 명예의 전당 ' + c.hof + '(플레이 멤버 ' + c.play + ') · 배지 ' + c.badges + '버전 · 배포 HOME ' + c.ev + ' · 미스어블 ' + c.ms + ' · 뱅크 ' + c.bk + '</div>' +
+    '<div class="small" style="margin-bottom:8px">세대별 전국도감 ' + c.gdex + '개 항목 · 리전폼 ' + c.rf + ' · 명예의 전당 ' + c.hof + '(플레이 멤버 ' + c.play + ') · 배지 ' + c.badges + '버전 · 배포 HOME ' + c.ev + ' · 미스어블 ' + c.ms + ' · 뱅크 ' + c.bk + (c.dex || c.game ? ' · 예전 기록 키 보존(pk.d ' + c.dex + ' · pk.g ' + c.game + '블록)' : '') + '</div>' +
     '<div class="row" style="gap:8px;flex-wrap:wrap">' +
       '<button type="button" class="btn primary" data-act="export-json">JSON 내보내기</button>' +
       '<label class="btn file-label">JSON 불러오기<input type="file" id="impFile" accept=".json,application/json"></label>' +
@@ -2194,7 +2367,7 @@ function renderBackup(){
   '</div></div>' +
   '<div class="bk-sec"><h4>저장 · 동기화</h4><div class="small" style="line-height:1.6">' +
     '저장 위치: 이 브라우저의 localStorage <b>pk.*</b> 키 · 화면 상태는 sessionStorage pk.ui<br>' +
-    '<span class="small muted">' + esc(STORAGE_KEYS.dex) + '<br>' + esc(STORAGE_KEYS.game) + '<br>' + esc(STORAGE_KEYS.hof) + '<br>' + esc(STORAGE_KEYS.badges) + '<br>' + esc(STORAGE_KEYS.miss) + ' · ' + esc(STORAGE_KEYS.bank) + ' · ' + esc(STORAGE_KEYS.event) + '</span><br>' +
+    '<span class="small muted">' + esc(STORAGE_KEYS.gdex) + '<br>' + esc(STORAGE_KEYS.hof) + '<br>' + esc(STORAGE_KEYS.badges) + '<br>' + esc(STORAGE_KEYS.miss) + ' · ' + esc(STORAGE_KEYS.bank) + ' · ' + esc(STORAGE_KEYS.event) + '<br>' + esc(STORAGE_KEYS.dex) + '<br>' + esc(STORAGE_KEYS.game) + '</span><br>' +
     '클라우드 동기화: ' + esc(syncStatusText()) + '<br>' +
     '<span class="small muted">배포: GitHub Pages ' + esc((window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/') + ' (' + esc((window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/pokedex') + ') · 동기화 어댑터는 sync.js 참고</span>' +
   '</div></div>' +
@@ -2361,7 +2534,7 @@ document.addEventListener('click', function(e){
     case 'home-mon-info': {
       const g = (t.dataset.g && VER_BY[t.dataset.g]) ? t.dataset.g : ui.game;
       const p = playParty(g)[+t.dataset.i];
-      if(p && p.id && DEXA[p.id]) openDexModal(p.id, !!p.shiny, {vcode:g});
+      if(p && p.id && DEXA[p.id]) openDexModal(p.id, !!p.shiny, {vcode:g, gen: genOfVersion(g)});
       return;
     }
     case 'home-rec-tab': {
@@ -2395,7 +2568,7 @@ document.addEventListener('click', function(e){
       ui.tab = 'hm'; ui.hm = {q:'', moves:[]}; saveUi(); renderApp(); window.scrollTo(0, 0); return;
 
     /* 도감 */
-    case 'dex-gen': ui.dex.gen = t.dataset.v; saveUi(); renderApp(); return;
+    case 'dex-gen': ui.dex.gen = t.dataset.v; saveUi(); renderApp(); window.scrollTo(0, 0); return;
     case 'dex-view': {
       const v = t.dataset.v === 'list' ? 'list' : 'grid';
       if(ui.dex.view !== v){ ui.dex.view = v; saveUi(); renderApp(); }
@@ -2427,24 +2600,32 @@ document.addEventListener('click', function(e){
       return;
     }
     case 'dex-quick-caught': {
-      const id = +t.dataset.id; const before = dexCaught(id);
+      const id = +t.dataset.id; const g = +t.dataset.gen || curDexGen();
+      const before = genCaught(g, id);
       const msBefore = milestoneSnapshot();
-      toggleDexBit(id, 1); recompute();
-      const nowCaught = dexCaught(id);
+      toggleGenDexBit(g, id, 1); recompute();
+      const nowCaught = genCaught(g, id);
       updateHeader();
-      refreshDexAfterToggle(id);
+      refreshDexAfterToggle(id, g);
       if(nowCaught){
         const cardEl = document.querySelector('#dexList [data-id="' + id + '"]') || t.closest('.dexcard, .dexrow') || t;
-        FX.catchCheck(cardEl, e, dexTypeColors(id), false);
+        FX.catchCheck(cardEl, e, dexTypeColors(id, GEN_INFO[g] ? GEN_INFO[g].vcode : ''), false);
       }
-      toastUndo('#' + pad4(id) + ' ' + DEXA[id].ko + (nowCaught ? ' 포획됨' : ' 포획 해제됨'), function(){
-        if(dexCaught(id) === before) return;
-        toggleDexBit(id, 1); recompute(); updateHeader(); refreshDexAfterToggle(id);
+      toastUndo(g + '세대 도감 #' + pad4(id) + ' ' + DEXA[id].ko + (nowCaught ? ' 포획됨' : ' 포획 해제됨'), function(){
+        if(genCaught(g, id) === before) return;
+        toggleGenDexBit(g, id, 1); recompute(); updateHeader(); refreshDexAfterToggle(id, g);
       });
       if(nowCaught) celebrateMilestones(msBefore);
       return;
     }
-    case 'dex-open': openDexModal(+t.dataset.id); return;
+    case 'dex-open': {
+      const id = +t.dataset.id; const prev = modalCtx; const opts = {};
+      if(prev && prev.type === 'row'){ opts.vcode = prev.code; opts.gen = genOfVersion(prev.code); }
+      else if(prev && prev.type === 'dex'){ opts.vcode = prev.vcode || ''; opts.gen = prev.gen || 0; }
+      else if(t.dataset.gen){ opts.gen = +t.dataset.gen; opts.vcode = GEN_INFO[opts.gen] ? GEN_INFO[opts.gen].vcode : ''; }
+      else { opts.gen = curDexGen(); opts.vcode = GEN_INFO[opts.gen] ? GEN_INFO[opts.gen].vcode : ''; }
+      closeModal(); openDexModal(id, false, opts); return;
+    }
     case 'dex-nav': {
       const nid = +t.dataset.id;
       if(nid >= 1 && nid <= 1025 && modalCtx && modalCtx.type === 'dex'){
@@ -2463,33 +2644,37 @@ document.addEventListener('click', function(e){
     }
     case 'modal-shiny': if(modalCtx){ modalCtx.shiny = !modalCtx.shiny; refreshModalIfOpen(); } return;
     case 'dex-caught': {
-      const id = +t.dataset.id; const before = dexCaught(id);
+      const id = +t.dataset.id;
+      const g = (modalCtx && modalCtx.type === 'dex') ? (modalCtx.gen || DEXA[id].gen) : genOfSpecies(id);
+      const vcode = (modalCtx && modalCtx.vcode) ? modalCtx.vcode : (GEN_INFO[g] ? GEN_INFO[g].vcode : '');
+      const before = genCaught(g, id);
       const msBefore = milestoneSnapshot();
-      toggleDexBit(id, 1); recompute();
-      const nowC = dexCaught(id);
-      updateHeader(); refreshDexAfterToggle(id); refreshModalIfOpen();
+      toggleGenDexBit(g, id, 1); recompute();
+      const nowC = genCaught(g, id);
+      updateHeader(); refreshDexAfterToggle(id, g); refreshModalIfOpen();
       if(nowC){
         const col = document.querySelector('#modalRoot .spr-col:not(.shiny)') || t;
-        FX.catchCheck(col, e, dexTypeColors(id), false);
+        FX.catchCheck(col, e, dexTypeColors(id, vcode), false);
       }
-      toastUndo('#' + pad4(id) + ' ' + DEXA[id].ko + (nowC ? ' 포획됨' : ' 포획 해제됨'), function(){
-        if(dexCaught(id) === before) return;
-        toggleDexBit(id, 1); recompute(); updateHeader(); refreshDexAfterToggle(id); refreshModalIfOpen();
+      toastUndo(g + '세대 도감 #' + pad4(id) + ' ' + DEXA[id].ko + (nowC ? ' 포획됨' : ' 포획 해제됨'), function(){
+        if(genCaught(g, id) === before) return;
+        toggleGenDexBit(g, id, 1); recompute(); updateHeader(); refreshDexAfterToggle(id, g); refreshModalIfOpen();
       });
       if(nowC) celebrateMilestones(msBefore);
       return;
     }
     case 'dex-shiny-t': {
-      const id = +t.dataset.id; const before = dexShiny(id);
-      if(before && !(dexManual[id] & 2) && derived.anyShiny[id]){ toast('게임 이로치 체크에서 포획됨'); return; }
-      toggleDexBit(id, 2); recompute(); updateHeader(); renderApp(); refreshModalIfOpen();
-      if(dexShiny(id)){
+      const id = +t.dataset.id;
+      const g = (modalCtx && modalCtx.type === 'dex') ? (modalCtx.gen || DEXA[id].gen) : genOfSpecies(id);
+      const before = genShiny(g, id);
+      toggleGenDexBit(g, id, 2); recompute(); updateHeader(); renderApp(); refreshModalIfOpen();
+      if(genShiny(g, id)){
         const col = document.querySelector('#modalRoot .spr-col.shiny') || t;
         FX.catchCheck(col, e, null, true);
       }
-      toastUndo('#' + pad4(id) + ' ' + DEXA[id].ko + ' 이로치 ' + (dexShiny(id) ? '포획됨' : '포획 해제됨'), function(){
-        if(dexShiny(id) === before) return;
-        toggleDexBit(id, 2); recompute(); updateHeader(); renderApp(); refreshModalIfOpen();
+      toastUndo(g + '세대 도감 #' + pad4(id) + ' ' + DEXA[id].ko + ' 이로치 ' + (genShiny(g, id) ? '포획됨' : '포획 해제됨'), function(){
+        if(genShiny(g, id) === before) return;
+        toggleGenDexBit(g, id, 2); recompute(); updateHeader(); renderApp(); refreshModalIfOpen();
       });
       return;
     }
@@ -2642,7 +2827,6 @@ document.addEventListener('click', function(e){
       if(addToParty(t.dataset.g, +t.dataset.id)){ renderApp(); refreshModalIfOpen(); }
       return;
     }
-    case 'open-dex': closeModal(); openDexModal(+t.dataset.id); return;
 
     /* 명예의 전당 */
     case 'slot-pick': openSlotPicker(+t.dataset.i, ui.game); return;
@@ -3115,7 +3299,7 @@ function syncRefresh(){
   if(window.PK_SYNC_GIST && window.PK_SYNC_GIST.boot) window.PK_SYNC_GIST.boot();
 }
 window.PK_APP = {
-  version: '2.4.10',
+  version: '2.4.11',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,

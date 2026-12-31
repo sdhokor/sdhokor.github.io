@@ -1604,3 +1604,16 @@ input, select, textarea{ font-size:16px; }
 .pick-modal > .mhead{ display:flex; align-items:center; gap:8px; padding-right:36px; }
 .pick-modal > .mhead .grow{ flex:1 1 auto; min-width:0; }
 .pick-modal > .mhead .btn.sm{ flex:0 0 auto; min-height:36px; padding:0 10px; }
+
+/* ═════════ v21: 세대별 전국도감 (지역도감 + 전국도감 해금 섹션 · 2027-01-01) ═════════ */
+.gen-dex-title{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin:2px 2px 8px; }
+.gen-dex-title b{ font-size:15px; font-weight:800; letter-spacing:-.025em; color:var(--ink); }
+.gen-dex-title span{ font-size:11px; color:var(--muted); }
+.dex-sections{ display:block; }
+.dex-sec{ margin:0 0 20px; }
+.dex-sec-h{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; padding:0 2px 8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
+.dex-sec-h h3{ font-size:14px; font-weight:800; letter-spacing:-.02em; display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+.dex-sec-nm{ white-space:nowrap; }
+.dex-sec-tag{ font-style:normal; font-size:9px; font-weight:700; letter-spacing:0; color:var(--accent); border:1px solid rgba(217,178,124,.35); background:var(--accent-soft); border-radius:3px; padding:1px 4px; line-height:1.4; }
+.dex-sec-sub{ margin-left:auto; font-size:10.5px; color:var(--muted); line-height:1.45; text-align:right; }
+.dexrow .dr-l1 .kbadge{ font-size:9.5px; padding:1px 4px; }
