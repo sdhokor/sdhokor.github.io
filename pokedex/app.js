@@ -96,9 +96,20 @@ function regSpr(idx, shiny, size){
   const file = shiny ? 'sprites/atlas_reg_s.webp' : 'sprites/atlas_reg_n.webp';
   return '<span class="spr reg-spr" style="width:' + size + 'px;height:' + size + 'px;background-image:url(' + file + ');background-size:' + (cols * 100) + '% ' + (rows * 100) + '%;background-position:' + bx + '% ' + by + '%" aria-hidden="true"></span>';
 }
-function verSpr(id, vcode, shiny, size){
+function verForm(id, vcode){
   const vrfs = vcode ? regFormsForVer(id, vcode) : [];
-  return vrfs.length ? regSpr(vrfs[0].idx, shiny, size) : spr(id, shiny, size);
+  return vrfs.length ? vrfs[0] : null;
+}
+/* 버전별 실제 타입 — 해당 버전에 리전폼이 있으면 그 폼의 타입(예: 썬 알로라 닥트리오 = 땅·강철) */
+function verTypes(id, vcode){
+  const rf = verForm(id, vcode);
+  if(rf) return [rf.t1, rf.t2].filter(Boolean);
+  const d = DEXA[id];
+  return d ? [d.t1, d.t2].filter(Boolean) : [];
+}
+function verSpr(id, vcode, shiny, size){
+  const rf = verForm(id, vcode);
+  return rf ? regSpr(rf.idx, shiny, size) : spr(id, shiny, size);
 }
 function groupSelectHTML(groups, selId, selKey, ariaLabel){
   const opts = groups.map(function(gg){
@@ -312,11 +323,13 @@ const Storage = {
     const o = {};
     Storage.keys().forEach(function(k){
       if(k.indexOf('pk.pin.') === 0) return;   /* 구 PIN 잠금 잔여 키(pk.pin.*)는 백업/동기화에서 제외 (v10부터 Google 로그인) */
+      if(k.indexOf('pk.sync.') === 0) return;  /* 동기화 토큰·설정은 백업/동기화에 절대 포함하지 않음 (v20) */
+      if(k.indexOf('pk.mig.') === 0) return;   /* 일회성 마이그레이션 플래그 제외 */
       o[k] = localStorage.getItem(k);
     });
     return o;
   },
-  validKey: function(k){ return typeof k === 'string' && /^pk\.(d|g|hof|ms|bk|ev|badges)\./.test(k); }
+  validKey: function(k){ return typeof k === 'string' && /^pk\.(d|gd|g|hof|ms|bk|ev|badges|rf)\./.test(k); }
 };
 function lsGet(k){ return Storage.get(k); }
 function lsSet(k, v){ return Storage.set(k, v); }
@@ -486,14 +499,15 @@ function toggleDexBit(id, bit){
   else { delete dexManual[id]; lsDel('pk.d.' + id); }
 }
 
-/* ───────── v10: 포획 축하 애니메이션 (순수 CSS/Canvas · 외부 라이브러리 없음) ─────────
-   · 포획 체크: 클릭 지점에서 미니 콘페티/별빛 파티클 버스트(12~18개) + 몬스터볼 pop/shake + 테두리 글로우 펄스
-   · 이로치 체크: 골드 별(✦) 위주로 조금 더 화려하게
-   · 세대/버전 도감 100% · 묶음 클리어 마일스톤: 화면 위에서 떨어지는 풀 콘페티 샤워(캔버스 1장 재사용, ~1.7초)
-   · prefers-reduced-motion: reduce 면 모두 생략, 동시 파티클 상한(120)으로 연타에도 렉·누수 없음 */
+/* ───────── v10/v20: 포획 축하 애니메이션 (순수 CSS/Canvas · 외부 라이브러리 없음) ─────────
+   · 포획 체크: 클릭 지점에서 콘페티/별빛 파티클 버스트(30~46개) — 사각·점·리본·별이 두 번에 나눠 흩날림 + 몬스터볼 pop/shake + 테두리 글로우 펄스
+   · 이로치 체크: 골드 별(✦) 위주로 더 화려하게
+   · 세대/버전 도감 100% · 묶음 클리어 마일스톤: 화면 위에서 떨어지는 풀 콘페티 샤워(캔버스 1장 재사용, ~2.0초)
+   · prefers-reduced-motion: reduce 면 모두 생략, 동시 파티클 상한(420)으로 연타에도 렉·누수 없음 */
 const FX = (function(){
-  const MIN_BURST = 12, MAX_BURST = 18, MAX_LIVE = 120, SHOWER_MS = 1700, MAX_SHOWER = 110;
+  const MIN_BURST = 30, MAX_BURST = 46, MAX_LIVE = 420, SHOWER_MS = 2000, MAX_SHOWER = 150;
   const GOLD = '#F2D08A', WHITE = '#FFFFFF';
+  const SPARK = ['#E05A47', '#6FD378', '#7AB2FF', '#F6C453', '#C792EA'];
   let layer = null, live = 0;
   let canvas = null, cctx = null, raf = 0;
   function reduce(){ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
@@ -512,38 +526,57 @@ const FX = (function(){
   }
   function paletteOf(colors, shiny){
     const out = [];
-    (colors || []).forEach(function(c){ if(c) out.push(c); });
-    if(shiny) out.push(GOLD, GOLD, '#FFE9B8', WHITE, '#FFD36E');
-    else out.push(GOLD, WHITE);
+    (colors || []).forEach(function(c){ if(c){ out.push(c, c); } });
+    if(shiny) out.push(GOLD, GOLD, '#FFE9B8', WHITE, '#FFD36E', '#F2D08A');
+    else out.push(GOLD, WHITE, GOLD);
+    SPARK.forEach(function(c){ if(out.indexOf(c) === -1) out.push(c); });
     return out;
   }
   function burst(x, y, opts){
     opts = opts || {};
     if(reduce()) return 0;
     const shiny = !!opts.shiny;
-    const want = Math.max(MIN_BURST, Math.min(MAX_BURST, Math.floor(opts.count || (shiny ? 18 : 14))));
+    const want = Math.max(MIN_BURST, Math.min(MAX_BURST, Math.floor(opts.count || (shiny ? 44 : 34))));
     if(live >= MAX_LIVE) return 0;
     const L = ensureLayer();
     const pal = paletteOf(opts.colors, shiny);
     const made = Math.min(want, MAX_LIVE - live);
     for(let i = 0; i < made; i++){
-      const a = (Math.PI * 2 * i / made) + (Math.random() - 0.5) * 0.5;
-      const dist = 34 + Math.random() * (shiny ? 64 : 48);
-      const dx = Math.cos(a) * dist, dy = Math.sin(a) * dist - 14 - Math.random() * 18;
-      const dur = Math.round(650 + Math.random() * 190);
+      /* 두 갈래로 살짝 엇갈리게 터뜨려 더 풍성하게 흩날린다 */
+      const a = (Math.PI * 2 * i / made) + (Math.random() - 0.5) * 0.85;
+      const dist = 46 + Math.random() * (shiny ? 124 : 96);
+      const dx = Math.cos(a) * dist * (0.82 + Math.random() * 0.4);
+      const dy = Math.sin(a) * dist * (0.82 + Math.random() * 0.4) - 20 - Math.random() * 34;
+      const dur = Math.round(820 + Math.random() * 460);
+      const delay = Math.random() < 0.42 ? Math.round(40 + Math.random() * 130) : 0;
       const col = pal[Math.floor(Math.random() * pal.length)];
       const el = document.createElement('span');
-      el.className = 'fx-p' + (shiny ? ' star' : (i % 3 === 0 ? ' dot' : ''));
+      const shapeRoll = shiny ? (i % 3 === 0 ? ' star' : (i % 7 === 0 ? ' rib' : (i % 5 === 0 ? ' dot' : ''))) : ['', '', ' dot', ' rib', ' star'][i % 5];
+      el.className = 'fx-p' + shapeRoll;
       el.style.left = x + 'px'; el.style.top = y + 'px';
       el.style.setProperty('--dx', dx.toFixed(1) + 'px');
       el.style.setProperty('--dy', dy.toFixed(1) + 'px');
-      el.style.setProperty('--rot', Math.round((Math.random() - 0.5) * 540) + 'deg');
+      el.style.setProperty('--rot', Math.round((Math.random() < 0.5 ? -1 : 1) * (320 + Math.random() * 760)) + 'deg');
+      el.style.setProperty('--sway', Math.round((Math.random() - 0.5) * 44) + 'px');
+      el.style.setProperty('--lift', Math.round(8 + Math.random() * 26) + 'px');
+      el.style.setProperty('--fall', Math.round(10 + Math.random() * 42) + 'px');
       el.style.setProperty('--col', col);
       el.style.setProperty('--dur', dur + 'ms');
-      if(shiny){ el.textContent = '✦'; el.style.color = col; el.style.fontSize = (9 + Math.random() * 8).toFixed(1) + 'px'; }
+      if(delay) el.style.setProperty('--dly', delay + 'ms');
+      if(shapeRoll === ' star'){
+        el.textContent = Math.random() < 0.3 ? '✧' : '✦';
+        el.style.color = col;
+        el.style.fontSize = (9 + Math.random() * 10).toFixed(1) + 'px';
+      } else if(shapeRoll === ' rib'){
+        el.style.setProperty('--w', (2.5 + Math.random() * 1.5).toFixed(1) + 'px');
+        el.style.setProperty('--h', (12 + Math.random() * 9).toFixed(1) + 'px');
+      } else {
+        el.style.setProperty('--w', (4.5 + Math.random() * 5.5).toFixed(1) + 'px');
+        el.style.setProperty('--h', (6 + Math.random() * 8).toFixed(1) + 'px');
+      }
       L.appendChild(el);
       live++;
-      setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); live = Math.max(0, live - 1); }, dur + 60);
+      setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); live = Math.max(0, live - 1); }, dur + delay + 70);
     }
     return made;
   }
@@ -592,11 +625,11 @@ const FX = (function(){
     for(let i = 0; i < N; i++){
       parts.push({
         x: Math.random() * W, y: -24 - Math.random() * H * 0.7,
-        w: 5 + Math.random() * 5, h: 8 + Math.random() * 7,
-        vx: (Math.random() - .5) * 1.1, vy: 2.0 + Math.random() * 3.4,
-        rot: Math.random() * Math.PI * 2, vr: (Math.random() - .5) * .3,
+        w: 4 + Math.random() * 6, h: 7 + Math.random() * 8,
+        vx: (Math.random() - .5) * 1.7, vy: 1.6 + Math.random() * 3.2,
+        rot: Math.random() * Math.PI * 2, vr: (Math.random() - .5) * .42,
         col: pal[Math.floor(Math.random() * pal.length)],
-        star: Math.random() < .28, sway: Math.random() * Math.PI * 2
+        star: Math.random() < .34, sway: Math.random() * Math.PI * 2, sw: 0.5 + Math.random() * 1.1
       });
     }
     const dur = opts.duration || SHOWER_MS;
@@ -608,7 +641,7 @@ const FX = (function(){
       cctx.globalAlpha = t > dur - 380 ? Math.max(0, (dur - t) / 380) : 1;
       for(let i = 0; i < parts.length; i++){
         const p = parts[i];
-        p.x += p.vx + Math.sin(t / 230 + p.sway) * .6;
+        p.x += p.vx + Math.sin(t / 230 + p.sway) * p.sw;
         p.y += p.vy; p.vy += .045; p.rot += p.vr;
         if(p.y > H + 26) continue;
         cctx.save(); cctx.translate(p.x, p.y); cctx.rotate(p.rot); cctx.fillStyle = p.col;
@@ -647,7 +680,7 @@ function celebrateMilestones(before){
   toast('🎉 ' + hits[0] + (hits.length > 1 ? ' (+' + (hits.length - 1) + '개)' : ''), 3400);
   return true;
 }
-function dexTypeColors(id){ const d = DEXA[id]; return d ? [TCOL[d.t1], d.t2 ? TCOL[d.t2] : null] : []; }
+function dexTypeColors(id, vcode){ const ts = vcode ? verTypes(id, vcode) : (DEXA[id] ? [DEXA[id].t1, DEXA[id].t2].filter(Boolean) : []); return ts.map(function(t){ return TCOL[t] || null; }); }
 
 let slotFxMap = {};
 let slotFxTimer = 0;
@@ -845,21 +878,31 @@ function homePartyHTML(code){
     }).join('');
     return '<optgroup label="' + gn + '세대">' + opts + '</optgroup>';
   }).join('');
+  const SWAP_SVG = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14"/><path d="m14 4 4 4-4 4"/><path d="M20 16H6"/><path d="m10 12-4 4 4 4"/></svg>';
   const slots = [];
   for(let i = 0; i < 6; i++){
     const p = myP[i];
     if(p && p.id && DEXA[p.id]){
-      slots.push('<button type="button" class="hp-slot filled" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + esc(DEXA[p.id].ko) + ' 플레이 멤버 수정">' + verSpr(p.id, code, !!p.shiny, 46) + '<span class="hp-nm">' + esc(p.nick || DEXA[p.id].ko) + '</span></button>');
+      const nm = p.nick || DEXA[p.id].ko;
+      const tys = verTypes(p.id, code).map(tpill).join('');
+      slots.push('<div class="hp-cell">' +
+        '<button type="button" class="hp-slot filled" data-act="home-mon-info" data-g="' + code + '" data-i="' + i + '" aria-label="' + esc(nm) + ' 상세 설명 보기">' +
+          verSpr(p.id, code, !!p.shiny, 46) +
+          '<span class="hp-nm">' + esc(nm) + '</span>' +
+          '<span class="hp-ty">' + tys + '</span>' +
+        '</button>' +
+        '<button type="button" class="hp-swap" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + esc(nm) + ' 교체">' + SWAP_SVG + '<span>교체</span></button>' +
+      '</div>');
     } else {
-      slots.push('<button type="button" class="hp-slot empty" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + (i + 1) + '번 플레이 멤버 고르기"><span class="hp-plus">+</span></button>');
+      slots.push('<div class="hp-cell"><button type="button" class="hp-slot empty" data-act="home-slot" data-g="' + code + '" data-i="' + i + '" aria-label="' + (i + 1) + '번 플레이 멤버 고르기"><span class="hp-plus">+</span></button></div>');
     }
   }
   const n = myP.filter(function(p){ return p && p.id; }).length;
   return '<div class="card home-party">' +
-    '<div class="hp-head"><span class="hp-title">리포트 현황</span><span class="hp-ver" data-badge-head="' + code + '">' + esc(reportHeadText(code)) + '</span></div>' +
-    '<div class="gsel-wrap home-vsel"><select class="sel gsel" data-sel="home-ver" aria-label="리포트 현황 버전 선택">' + optgroups + '</select></div>' +
+    '<div class="hp-head"><span class="hp-title">나의 포켓몬</span><span class="hp-ver" data-badge-head="' + code + '">' + esc(reportHeadText(code)) + '</span></div>' +
+    '<div class="gsel-wrap home-vsel"><select class="sel gsel" data-sel="home-ver" aria-label="나의 포켓몬 버전 선택">' + optgroups + '</select></div>' +
     '<div class="hp-grid">' + slots.join('') + '</div>' +
-    '<div class="hp-foot"><span class="hp-hint">' + (n ? '내가 직접 고른 지금 플레이 중인 6마리' : '아직 정한 멤버가 없어요 — 빈 칸을 눌러 고르거나, 아래 오늘 추천 멤버에서 담으세요') + '</span>' +
+    '<div class="hp-foot"><span class="hp-hint">' + (n ? '포켓몬 탭 = 상세 설명 · 교체 = 변경' : '아직 정한 멤버가 없어요 — 빈 칸을 누르거나 아래 추천 멤버에서 담으세요') + '</span>' +
       '<button type="button" class="hp-edit" data-act="goto-hof-game" data-g="' + code + '">전당에서 편집 →</button></div>' +
     '<div class="hp-badges">' + badgeTrayHTML(code) + '</div>' +
   '</div>';
@@ -939,7 +982,7 @@ function teamAnalysisHTML(code){
       '<div class="small muted" style="line-height:1.6">플레이 멤버를 정하면 약점(2×·4×) · 내성(0.5×·0.25×) · 무효(0×)를 한눈에 정리해 드려요. 위 빈 칸을 누르거나 아래 추천에서 담아 보세요.</div></div>';
   }
   const members = party.map(function(p){
-    const d = DEXA[p.id]; const types = [d.t1, d.t2].filter(Boolean);
+    const d = DEXA[p.id]; const types = verTypes(p.id, code);
     return {id:p.id, ko:d.ko, nick:p.nick || '', shiny:!!p.shiny, types:types, prof:defProfile(types)};
   });
   const n = members.length;
@@ -1353,7 +1396,7 @@ let modalCtx = null;
 function modalOpen(html, opts){
   opts = opts || {};
   const root = $('#modalRoot');
-  const cls = 'modal' + (opts.dir ? (opts.dir < 0 ? ' nav-l' : ' nav-r') : '');
+  const cls = 'modal' + (opts.cls ? ' ' + opts.cls : '') + (opts.dir ? (opts.dir < 0 ? ' nav-l' : ' nav-r') : '');
   const st = opts.tc ? ' style="--tc:' + esc(opts.tc) + '"' : '';
   root.innerHTML = '<div class="mback" data-act="mback"><div class="' + cls + '"' + st + ' role="dialog" aria-modal="true">' + html + '</div></div>';
   root.classList.add('open');
@@ -1534,11 +1577,14 @@ function dexLoreHTML(id, d){
   return out;
 }
 
-function openDexModal(id, shiny){ modalCtx = {type:'dex', id:id, shiny:!!shiny}; renderDexModal(); }
+function openDexModal(id, shiny, opts){ opts = opts || {}; modalCtx = {type:'dex', id:id, shiny:!!shiny, vcode:opts.vcode || '', gen:opts.gen || 0}; renderDexModal(); }
 function renderDexModal(dir){
   if(!modalCtx || modalCtx.type !== 'dex') return;
   const id = modalCtx.id; const d = DEXA[id];
-  const tc = TCOL[d.t1] || '#D9B27C';
+  const vcode = modalCtx.vcode || '';
+  const rf = vcode ? verForm(id, vcode) : null;
+  const dTypes = rf ? [rf.t1, rf.t2].filter(Boolean) : [d.t1, d.t2].filter(Boolean);
+  const tc = TCOL[dTypes[0]] || '#D9B27C';
   const c = dexCaught(id), s = dexShiny(id);
   const manC = !!(dexManual[id] & 1);
   const gcCodes = [], gsCodes = [];
@@ -1565,25 +1611,26 @@ function renderDexModal(dir){
   const html = '<div class="mhandle"></div>' +
   '<button type="button" class="mclose-x" data-act="mclose" aria-label="닫기">×</button>' +
   '<div class="mhead">' +
-    '<div class="pix muted small">#' + pad4(id) + ' · ' + d.gen + '세대 · ' + esc(d.cls) + '</div>' +
+    '<div class="pix muted small">#' + pad4(id) + ' · ' + d.gen + '세대 · ' + esc(d.cls) + (rf ? ' · ' + esc(rf.form) : '') + '</div>' +
     '<div class="mname">' + esc(d.ko) + ' <span class="men-inline">' + esc(d.en) + '</span></div>' +
-    '<div class="typelist" style="margin-top:6px">' + tpill(d.t1) + tpill(d.t2) + '</div>' +
+    '<div class="typelist" style="margin-top:6px">' + dTypes.map(tpill).join('') + '</div>' +
+    (rf ? '<div class="reg-note form-banner"><b>' + esc(rf.regionLabel) + '의 모습</b> · ' + esc(rf.note) + '</div>' : '') +
   '</div>' +
   dexNavRowHTML(id, 'top') +
   '<div class="spr-duo">' +
     '<div class="spr-col' + (c ? ' on' : '') + '">' +
-      '<div class="spr-stage">' + spr(id, false, 88) + '</div>' +
+      '<div class="spr-stage">' + (vcode ? verSpr(id, vcode, false, 88) : spr(id, false, 88)) + '</div>' +
       '<button type="button" class="tgl duo-btn ball' + (c ? ' on' : '') + '" data-act="dex-caught" data-id="' + id + '">' + pokeballSvg(c, 18) + ' 포획</button>' +
     '</div>' +
     '<div class="spr-col shiny' + (s ? ' on' : '') + '">' +
-      '<div class="spr-stage shiny"><span class="sh-spark">✦</span>' + spr(id, true, 88) + '</div>' +
+      '<div class="spr-stage shiny"><span class="sh-spark">✦</span>' + (vcode ? verSpr(id, vcode, true, 88) : spr(id, true, 88)) + '</div>' +
       '<button type="button" class="tgl duo-btn shiny' + (s ? ' on' : '') + '" data-act="dex-shiny-t" data-id="' + id + '">' + (s ? '✦ 포획' : '✦ 포획') + '</button>' +
     '</div>' +
   '</div>' +
   '<div class="small muted" style="margin-top:8px">게임 체크 포획: ' + (gcCodes.length ? gcCodes.map(function(x){ return BADGE[x]; }).join(' · ') : '없음') +
     ' · 직접 등록: ' + (manC ? 'O' : 'X') + (gsCodes.length ? ' · 이로치: ' + gsCodes.map(function(x){ return BADGE[x]; }).join(' · ') : '') + '</div>' +
   '<div class="msec"><h4>진화</h4><div class="evoline">' + buildChain(id) + '</div></div>' +
-  regionalSectionHTML(id, '') +
+  regionalSectionHTML(id, vcode) +
   dexLoreHTML(id, d) +
   '<div class="msec"><h4>버전별 획득 경로 (18개 도감 시트)</h4><div class="gloc">' + (gl.join('') || '<div class="empty">수록된 게임이 없어요.</div>') + '</div></div>' +
   '<div class="msec"><h4>비전기술(필드기술)로 배우는 게임</h4>' + (hmLines.join('') || '<div class="hmline">비전기술로 배우는 게임이 없어요.</div>') + '</div>' +
@@ -1612,13 +1659,15 @@ function renderRowModal(dir){
   if(row.level) meta.push('레벨: ' + esc(row.level));
   if(row.rate) meta.push('출현률: ' + esc(row.rate));
   if(row.summary && !(row.locs && row.locs.length)) meta.push('출현 장소: ' + esc(row.summary));
-  const tc = TCOL[d.t1] || '#D9B27C';
+  const rTypes = verTypes(row.nat, vcode);
+  const rForm = verForm(row.nat, vcode);
+  const tc = TCOL[rTypes[0]] || '#D9B27C';
   const html = '<div class="mhandle"></div>' +
   '<button type="button" class="mclose-x" data-act="mclose" aria-label="닫기">×</button>' +
   '<div class="mhead">' +
-    '<div class="pix muted small">' + esc(versionName(vcode)) + ' · 지방 #' + row.local + ' · 전국 #' + pad4(row.nat) + '</div>' +
+    '<div class="pix muted small">' + esc(versionName(vcode)) + ' · 지방 #' + row.local + ' · 전국 #' + pad4(row.nat) + (rForm ? ' · ' + esc(rForm.form) : '') + '</div>' +
     '<div class="mname">' + esc(d.ko) + ' <span class="men-inline">' + esc(d.en) + '</span></div>' +
-    '<div class="typelist" style="margin-top:6px">' + tpill(d.t1) + tpill(d.t2) + ' ' + kindBadge(row.kind) + (row.subdex ? ' <span class="kbadge">' + esc(row.subdex) + '</span>' : '') + '</div>' +
+    '<div class="typelist" style="margin-top:6px">' + rTypes.map(tpill).join('') + ' ' + kindBadge(row.kind) + (row.subdex ? ' <span class="kbadge">' + esc(row.subdex) + '</span>' : '') + '</div>' +
   '</div>' +
   rowNavRowHTML(vcode, i, 'top') +
   '<div class="spr-duo">' +
@@ -1816,7 +1865,7 @@ function renderPickModal(){
   '<div class="chips scroll" style="margin-top:6px">' + scopeChips.join('') + '</div>' +
   '<div class="count-line" id="pickCount"></div><div id="pickList"></div>' +
   '<div class="pick-foot"><button type="button" class="btn sm" data-act="goto-hof-game" data-g="' + code + '">' + esc(versionName(code)) + ' 명예의 전당에서 편집 →</button></div>';
-  modalOpen(html);
+  modalOpen(html, {cls:'pick-modal'});
   updatePickList();
 }
 function updatePickList(){
@@ -2146,9 +2195,10 @@ function renderBackup(){
   '<div class="bk-sec"><h4>저장 · 동기화</h4><div class="small" style="line-height:1.6">' +
     '저장 위치: 이 브라우저의 localStorage <b>pk.*</b> 키 · 화면 상태는 sessionStorage pk.ui<br>' +
     '<span class="small muted">' + esc(STORAGE_KEYS.dex) + '<br>' + esc(STORAGE_KEYS.game) + '<br>' + esc(STORAGE_KEYS.hof) + '<br>' + esc(STORAGE_KEYS.badges) + '<br>' + esc(STORAGE_KEYS.miss) + ' · ' + esc(STORAGE_KEYS.bank) + ' · ' + esc(STORAGE_KEYS.event) + '</span><br>' +
-    '클라우드 동기화: ' + (syncStatusText()) + '<br>' +
+    '클라우드 동기화: ' + esc(syncStatusText()) + '<br>' +
     '<span class="small muted">배포: GitHub Pages ' + esc((window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/') + ' (' + esc((window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/pokedex') + ') · 동기화 어댑터는 sync.js 참고</span>' +
   '</div></div>' +
+  '<div class="bk-sec"><h4>클라우드 동기화 · GitHub 비밀 Gist</h4>' + gistSyncHTML() + '</div>' +
   '<div class="bk-sec"><h4>로그인 · 보호</h4>' + googleSettingsHTML() + '</div>' +
   '<div class="bk-sec"><h4>데이터 · 출처</h4><div class="small muted" style="line-height:1.6">' +
     '· 원본: pokemon project.xlsm (Google Drive 정본 · 2026-08-17 수정)의 대시보드·명예의 전당·전국도감 1,025·18게임 시트 전체를 옮겼어요. 원본 엑셀은 건드리지 않음.<br>' +
@@ -2306,6 +2356,12 @@ document.addEventListener('click', function(e){
     case 'home-slot': {
       const g = t.dataset.g || ui.game;
       openSlotPicker(+t.dataset.i, VER_BY[g] ? g : ui.game);
+      return;
+    }
+    case 'home-mon-info': {
+      const g = (t.dataset.g && VER_BY[t.dataset.g]) ? t.dataset.g : ui.game;
+      const p = playParty(g)[+t.dataset.i];
+      if(p && p.id && DEXA[p.id]) openDexModal(p.id, !!p.shiny, {vcode:g});
       return;
     }
     case 'home-rec-tab': {
@@ -2481,7 +2537,7 @@ document.addEventListener('click', function(e){
       if(ui.ver.uncaught && on) updateVerList(); else updateVerCount();
       if(on){
         const fresh = document.querySelector('#verList .vrow[data-row-i="' + i + '"]') || rowEl || t;
-        FX.catchCheck(fresh, e, dexTypeColors(ROWS[code][i].nat), false);
+        FX.catchCheck(fresh, e, dexTypeColors(ROWS[code][i].nat, code), false);
       }
       const nm = DEXA[ROWS[code][i].nat].ko;
       toastUndo(nm + (on ? ' 포획됨' : ' 포획 해제됨'), function(){
@@ -2534,7 +2590,7 @@ document.addEventListener('click', function(e){
       updateHeader(); updateVerCount();
       if(!tgtBefore){
         const fresh = document.querySelector('#verList .vrow[data-row-i="' + targetRow.i + '"]') || tgtEl || t;
-        FX.catchCheck(fresh, e, dexTypeColors(nextNat), false);
+        FX.catchCheck(fresh, e, dexTypeColors(nextNat, code), false);
       }
       const curNat = ROWS[code][i].nat;
       toastUndo(DEXA[curNat].ko + ' → ' + DEXA[nextNat].ko + ' 진화 포획됨', function(){
@@ -2559,7 +2615,7 @@ document.addEventListener('click', function(e){
       updateHeader(); updateVerCount(); refreshModalIfOpen();
       if(on){
         const col = document.querySelector('#modalRoot .spr-col:not(.shiny)') || t;
-        FX.catchCheck(col, e, dexTypeColors(ROWS[code][i].nat), false);
+        FX.catchCheck(col, e, dexTypeColors(ROWS[code][i].nat, code), false);
       }
       const nm = DEXA[ROWS[code][i].nat].ko;
       toastUndo(nm + (on ? ' 포획됨' : ' 포획 해제됨'), function(){
@@ -2666,6 +2722,49 @@ document.addEventListener('click', function(e){
     case 'google-logout': closeModal(); GoogleGate.signOut(); return;
     case 'google-login': closeModal(); GoogleGate.api().open(); return;
     case 'export-json': exportJson(); return;
+    case 'sync-connect': {
+      const tok = (($('#gistToken') && $('#gistToken').value) || '').trim();
+      const gid = (($('#gistId') && $('#gistId').value) || '').trim();
+      if(!tok){ toast('GitHub 토큰을 입력해 주세요'); return; }
+      if(!window.PK_SYNC_GIST){ toast('동기화 모듈을 불러오지 못했어요'); return; }
+      const btn = $('#modalRoot [data-act="sync-connect"]');
+      if(btn){ btn.disabled = true; btn.textContent = '연결 중…'; }
+      window.PK_SYNC_GIST.connect(tok, gid).then(function(){
+        return window.PK_SYNC.pull().then(function(){
+          return window.PK_SYNC.pushAll(Storage.snapshot);
+        });
+      }).then(function(){
+        renderApp(); renderBackup();
+        toast('클라우드 동기화 연결됨 · 비밀 Gist에 올렸어요');
+      }).catch(function(err){
+        const b = $('#modalRoot [data-act="sync-connect"]');
+        if(b){ b.disabled = false; b.textContent = '연결하고 동기화'; }
+        toast('동기화 연결 실패: ' + ((err && err.message) || err || '오류'));
+      });
+      return;
+    }
+    case 'sync-pull': {
+      if(!window.PK_SYNC || !window.PK_SYNC.status().connected){ toast('먼저 토큰으로 연결해 주세요'); return; }
+      window.PK_SYNC.pull().then(function(n){
+        renderApp(); renderBackup();
+        if(!n) toast('클라우드에 새로 받을 기록이 없어요');
+      });
+      return;
+    }
+    case 'sync-push': {
+      if(!window.PK_SYNC || !window.PK_SYNC.status().connected){ toast('먼저 토큰으로 연결해 주세요'); return; }
+      window.PK_SYNC.pushAll(Storage.snapshot).then(function(ok){
+        renderBackup();
+        toast(ok ? '클라우드에 올렸어요' : ('올리지 못했어요: ' + (window.PK_SYNC.status().lastError || '오류')));
+      });
+      return;
+    }
+    case 'sync-disconnect': {
+      if(window.PK_SYNC_GIST) window.PK_SYNC_GIST.disconnect();
+      renderBackup();
+      toast('클라우드 동기화 연결을 해제했어요 · 기록은 이 기기에 그대로 있어요');
+      return;
+    }
     case 'import-cancel': pendingImport = null; renderBackup(); return;
     case 'import-apply': {
       if(!pendingImport) return;
@@ -2972,8 +3071,38 @@ function googleSettingsHTML(){
 function syncStatusText(){
   if(!window.PK_SYNC) return '어댑터 없음 (기기 로컬 저장만)';
   const st = window.PK_SYNC.status();
-  if(!st.connected) return '연결 안 됨 — 지금은 이 기기 localStorage에만 저장 (어댑터를 끼우면 기기 변경·캐시 삭제에도 서버에서 복원)';
+  if(!st.connected) return '연결 안 됨 — 지금은 이 기기 localStorage에만 저장 (토큰을 넣으면 비밀 Gist로 백업)';
   return '연결됨 · ' + st.name + (st.busy ? ' · 저장 중…' : (st.pending ? ' · 대기 ' + st.pending + '건' : '')) + (st.lastPushAt ? ' · 마지막 저장 ' + st.lastPushAt : '') + (st.lastError ? ' · 오류: ' + st.lastError : '');
+}
+function gistSyncHTML(){
+  const cfg = (window.PK_SYNC_GIST && window.PK_SYNC_GIST.cfg) ? window.PK_SYNC_GIST.cfg() : null;
+  const st = window.PK_SYNC ? window.PK_SYNC.status() : null;
+  const connected = !!(st && st.connected);
+  if(cfg){
+    return '<div class="sync-box">' +
+      '<div class="sync-state"><span class="pin-pill' + (connected ? ' on' : '') + '">' + (connected ? '연결됨' : '대기') + '</span>' +
+      '<span class="small"><b>' + (cfg.login ? '@' + esc(cfg.login) : 'GitHub') + '</b> · Gist <code>' + esc(String(cfg.gistId || '').slice(0, 10) || '—') + '</code></span></div>' +
+      '<div class="small muted" style="line-height:1.55;margin-top:6px">' + esc(syncStatusText()) + '</div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">' +
+        '<button type="button" class="btn sm primary" data-act="sync-pull">클라우드에서 불러오기</button>' +
+        '<button type="button" class="btn sm" data-act="sync-push">지금 올리기</button>' +
+        '<button type="button" class="btn sm" data-act="sync-disconnect">연결 해제</button>' +
+      '</div>' +
+      '<div class="small muted" style="margin-top:6px">토큰은 이 브라우저 localStorage에만 저장돼요. 다른 기기에서는 같은 토큰·Gist ID를 넣으면 기록을 받아와요.</div>' +
+    '</div>';
+  }
+  return '<div class="sync-box">' +
+    '<div class="small muted" style="line-height:1.55;margin-bottom:8px">GitHub 비밀(secret) Gist에 기록을 백업해 기기 변경·캐시 삭제에도 복원할 수 있어요. 토큰을 넣기 전에는 꺼져 있고, 토큰은 이 브라우저 localStorage에만 보관됩니다(코드에 저장 안 됨). 필요한 권한은 <b>gist</b> 하나예요.</div>' +
+    '<div class="sync-fields">' +
+      '<input id="gistToken" type="password" placeholder="GitHub 개인 액세스 토큰 (gist 권한)" autocomplete="off" spellcheck="false" autocapitalize="off">' +
+      '<input id="gistId" type="text" placeholder="기존 Gist ID (선택 — 비우면 새 비밀 Gist 생성)" autocomplete="off" spellcheck="false" autocapitalize="off">' +
+    '</div>' +
+    '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="btn sm primary" data-act="sync-connect">연결하고 동기화</button>' +
+      '<a class="btn sm" href="https://github.com/settings/tokens/new?scopes=gist&description=pokedex-cloud-sync" target="_blank" rel="noopener noreferrer">토큰 발급 ↗</a>' +
+    '</div>' +
+    '<div class="small muted" style="margin-top:6px">토큰 발급 페이지에서 <b>gist</b> 권한만 체크해 만든 토큰을 위에 붙여넣고 연결하세요.</div>' +
+  '</div>';
 }
 function syncRefresh(){
   window.PK_SYNC.onRemote = function(map){
@@ -2983,9 +3112,10 @@ function syncRefresh(){
     return n;
   };
   window.PK_SYNC_AUTOSTART();
+  if(window.PK_SYNC_GIST && window.PK_SYNC_GIST.boot) window.PK_SYNC_GIST.boot();
 }
 window.PK_APP = {
-  version: '2.4.9',
+  version: '2.4.10',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,

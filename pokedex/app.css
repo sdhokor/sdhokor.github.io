@@ -172,7 +172,7 @@ button:active:not(:disabled){transform:scale(.97)}
 .searchbox{position:relative; margin-bottom:10px}
 .searchbox input{
   width:100%; height:48px; border-radius:8px; border:1px solid var(--line2); background:var(--card); color:var(--ink);
-  padding:0 14px 0 40px; font-size:15px; outline:none;
+  padding:0 14px 0 40px; font-size:16px; outline:none;
 }
 .searchbox input::placeholder{color:var(--faint)}
 .searchbox input:focus{border-color:rgba(217,178,124,.6); box-shadow:none}
@@ -194,7 +194,7 @@ button:active:not(:disabled){transform:scale(.97)}
 .filter-row{display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px}
 select.sel{
   height:44px; border-radius:4px; border:1px solid var(--line); background-color:transparent; color:var(--ink);
-  padding:0 30px 0 12px; font-size:12.5px; font-weight:600; appearance:none; -webkit-appearance:none;
+  padding:0 30px 0 12px; font-size:16px; font-weight:600; appearance:none; -webkit-appearance:none;
   background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
   background-position:calc(100% - 15px) 19px, calc(100% - 10px) 19px; background-size:5px 5px, 5px 5px; background-repeat:no-repeat;
 }
@@ -320,7 +320,7 @@ select.sel{
 .field label{font-size:11.5px; font-weight:600; color:var(--muted); flex:0 0 auto; min-width:70px}
 .field input[type=text]{
   height:44px; flex:1 1 0; width:0; min-width:0; border-radius:6px; border:1px solid var(--line2); background:var(--bg2);
-  padding:0 12px; font-size:14px; color:var(--ink); font-weight:600;
+  padding:0 12px; font-size:16px; color:var(--ink); font-weight:600;
 }
 .field input[type=text]::placeholder{color:var(--faint); font-weight:400}
 .field input[type=text]:focus{outline:none; border-color:rgba(217,178,124,.65)}
@@ -351,7 +351,7 @@ select.sel{
 .slot .sno{font-size:10.5px; color:var(--accent); font-weight:600; letter-spacing:.02em}
 .slot .nick{
   width:100%; height:32px; margin-top:3px; border:none; border-bottom:1px solid var(--line2); border-radius:0; background:transparent;
-  padding:0 2px; font-size:12px; color:var(--ink);
+  padding:0 2px; font-size:16px; color:var(--ink);
 }
 .slot .nick::placeholder{color:var(--faint)}
 .slot .nick:focus{outline:none; border-bottom-color:var(--accent)}
@@ -1429,14 +1429,16 @@ body.toast-on .fab-top{opacity:0; pointer-events:none}
 
 /* ── 포획 파티클 레이어 · 콘페티 샤워 캔버스 ── */
 #fxLayer{position:fixed; inset:0; z-index:150; pointer-events:none; overflow:hidden}
-#fxLayer .fx-p{position:fixed; left:0; top:0; width:7px; height:10px; margin:-5px 0 0 -3px; border-radius:2px; background:var(--col, #F2D08A); pointer-events:none; will-change:transform, opacity; animation:fxBurst var(--dur, 720ms) cubic-bezier(.16,.72,.3,1) both}
-#fxLayer .fx-p.dot{width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%}
+#fxLayer .fx-p{position:fixed; left:0; top:0; width:var(--w, 7px); height:var(--h, 10px); margin:-5px 0 0 -3px; border-radius:2px; background:var(--col, #F2D08A); pointer-events:none; will-change:transform, opacity; animation:fxBurst var(--dur, 900ms) cubic-bezier(.18,.7,.28,1) both; animation-delay:var(--dly, 0ms)}
+#fxLayer .fx-p.dot{border-radius:50%; margin:-4px 0 0 -4px}
+#fxLayer .fx-p.rib{border-radius:999px; margin:-7px 0 0 -2px}
 #fxLayer .fx-p.star{width:auto; height:auto; margin:-8px 0 0 -8px; background:none; border-radius:0; line-height:1; font-weight:800; text-shadow:0 0 6px rgba(242,208,138,.85)}
 @keyframes fxBurst{
-  0%{opacity:0; transform:translate(0, 0) rotate(0deg) scale(.4)}
-  12%{opacity:1}
-  62%{opacity:1}
-  100%{opacity:0; transform:translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--rot, 180deg)) scale(1)}
+  0%{opacity:0; transform:translate(0, 0) rotate(0deg) scale(.25)}
+  9%{opacity:1; transform:translate(calc(var(--dx, 0px) * .24), calc(var(--dy, 0px) * .2 - var(--lift, 0px) * .4)) rotate(calc(var(--rot, 180deg) * .18)) scale(1.16)}
+  42%{opacity:1; transform:translate(calc(var(--dx, 0px) * .72 + var(--sway, 0px)), calc(var(--dy, 0px) * .62 - var(--lift, 0px))) rotate(calc(var(--rot, 180deg) * .58)) scale(1)}
+  70%{opacity:.96}
+  100%{opacity:0; transform:translate(var(--dx, 0px), calc(var(--dy, 0px) + var(--fall, 0px))) rotate(var(--rot, 180deg)) scale(.9)}
 }
 #fxShower{position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:160; display:none}
 
@@ -1509,7 +1511,7 @@ body.slot-drag-active{user-select:none; -webkit-user-select:none; touch-action:n
   appearance:none; -webkit-appearance:none;
   background:var(--card); color:var(--ink);
   border:1px solid var(--line2); border-radius:var(--radius);
-  font-size:14.5px; font-weight:700; letter-spacing:-.015em;
+  font-size:16px; font-weight:700; letter-spacing:-.015em;
   cursor:pointer; transition:border-color .18s ease, background-color .18s ease;
 }
 .sel.gsel:focus{outline:none; border-color:var(--accent); background:var(--card2)}
@@ -1543,3 +1545,62 @@ body.slot-drag-active{user-select:none; -webkit-user-select:none; touch-action:n
   .bdg:hover{border-color:var(--line2)}
   .bdg.on:hover{border-color:var(--accent)}
 }
+
+/* ═════════ v20: 나의 포켓몬 타입·상세·교체 버튼 · 검색 창 고정 · 모바일 확대 고정 · 팡파레 강화 (2027-01-01) ═════════ */
+/* 모바일 확대 고정 — 더블탭 줌 방지(iOS Safari touch-action) + 입력창 16px 이상(iOS 포커스 자동 줌인 방지) */
+html, body, button, a, input, select, textarea, label, summary{ touch-action: manipulation; }
+input, select, textarea{ font-size:16px; }
+.searchbox input, select.sel, .sel.gsel, .field input[type=text], .slot .nick, .sync-fields input{ font-size:16px; }
+
+/* 나의 포켓몬 6칸 — 포켓몬 카드(상세 보기) + 아래 별도 교체 버튼 */
+.hp-cell{ display:flex; flex-direction:column; gap:4px; min-width:0; }
+.hp-cell > .hp-slot{ flex:1 1 auto; }
+.hp-slot{ padding:5px 2px 5px; }
+.hp-slot.filled{ min-height:94px; justify-content:flex-start; padding-top:6px; }
+.hp-slot .hp-ty{ display:flex; flex-wrap:wrap; justify-content:center; align-content:flex-start; gap:2px; min-height:24px; margin-top:3px; width:100%; }
+.hp-slot .hp-ty .tpill{ font-size:8.5px; line-height:1; padding:2px 3px; border-radius:3px; letter-spacing:-.02em; }
+.hp-swap{
+  width:100%; min-height:34px; border-radius:8px; border:1px solid rgba(217,178,124,.34);
+  background:rgba(217,178,124,.07); color:var(--accent);
+  display:flex; align-items:center; justify-content:center; gap:2px;
+  font-size:9.5px; font-weight:800; letter-spacing:-.02em; line-height:1;
+}
+.hp-swap svg{ flex:0 0 auto; }
+.hp-swap:active{ transform:scale(.95); background:rgba(217,178,124,.16); }
+@media (hover:hover) and (pointer:fine){ .hp-swap:hover{ border-color:var(--accent); background:rgba(217,178,124,.13); } }
+
+/* 리전폼 상세 배너 */
+.form-banner{ margin-top:8px; font-size:11.5px; line-height:1.5; color:var(--ink2); background:var(--bg2); border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
+.form-banner b{ color:var(--accent); font-weight:700; }
+
+/* 포켓몬 선택(검색) 모달 — 결과 수가 바뀌어도 창 높이·위치 고정, 목록만 내부 스크롤 */
+.modal.pick-modal{
+  height:86vh; height:86svh; max-height:680px; overflow:hidden; display:flex; flex-direction:column;
+  padding-bottom:calc(12px + env(safe-area-inset-bottom));
+}
+.pick-modal > .mhandle, .pick-modal > .mhead, .pick-modal > .searchbox, .pick-modal > .chips, .pick-modal > .count-line, .pick-modal > .pick-foot{ flex:0 0 auto; }
+.pick-modal > .searchbox{ margin-bottom:8px; }
+.pick-modal > #pickList{
+  flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  border-top:1px solid var(--line); padding:2px 0 4px;
+}
+.pick-modal > #pickList .learnrow{ min-height:48px; }
+@media (min-width:700px){ .modal.pick-modal{ height:min(680px, 86dvh); } }
+
+/* 클라우드 동기화(비밀 Gist) 설정 */
+.sync-box{ display:block; }
+.sync-state{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.sync-state code{ font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 5px; color:var(--accent); }
+.sync-fields{ display:grid; gap:6px; }
+.sync-fields input{
+  width:100%; height:44px; border-radius:6px; border:1px solid var(--line2); background:var(--card); color:var(--ink);
+  padding:0 11px; outline:none; min-width:0;
+}
+.sync-fields input:focus{ border-color:var(--accent); }
+.sync-fields input::placeholder{ color:var(--faint); font-size:13px; }
+/* v20 보정: 6칸 이름·타입 여백, 선택 모달 머리 정렬 */
+.hp-slot{ padding-left:1px; padding-right:1px; }
+.hp-slot .hp-nm{ font-size:9.5px; letter-spacing:-.03em; }
+.pick-modal > .mhead{ display:flex; align-items:center; gap:8px; padding-right:36px; }
+.pick-modal > .mhead .grow{ flex:1 1 auto; min-width:0; }
+.pick-modal > .mhead .btn.sm{ flex:0 0 auto; min-height:36px; padding:0 10px; }
