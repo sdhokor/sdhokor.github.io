@@ -319,6 +319,7 @@ function rowLine(r){
      pk.ms.<항목id>             '1' 미스어블 체크
      pk.bk.<항목id>             '1' 뱅크 체크리스트
      pk.ev.<항목id>             '1' 배포 HOME 대피 체크
+     (localStorage pk.google.sess — Google 로그인 세션(30일 유지, v22). 백업·동기화에서는 제외)
      pk.badges.<버전코드>       JSON 배열 — 획득한 배지 id (예: ["kanto-boulder","kanto-cascade"])
    값이 바뀔 때마다 PK_SYNC(동기화 어댑터, sync.js)에 알린다 — 어댑터가 없으면 아무 일도 하지 않음. */
 const STORE_PREFIX = (window.PK_CONFIG && window.PK_CONFIG.storagePrefix) || 'pk.';
@@ -330,6 +331,7 @@ const STORAGE_KEYS = {
   miss:  'pk.ms.<항목id> — 미스어블 체크',
   bank:  'pk.bk.<항목id> — 뱅크 체크리스트',
   event: 'pk.ev.<항목id> — 배포 HOME 대피',
+  google: 'localStorage pk.google.sess — Google 로그인 세션(30일 유지) · 백업/동기화 제외',
   badges: 'pk.badges.<버전코드> — JSON 배열(획득한 배지 id) · 체육관 배지 체크',
   ui:    'sessionStorage pk.ui — 화면 상태(탭·선택 버전), 기기별 임시값'
 };
@@ -360,6 +362,7 @@ const Storage = {
       if(k.indexOf('pk.pin.') === 0) return;   /* 구 PIN 잠금 잔여 키(pk.pin.*)는 백업/동기화에서 제외 (v10부터 Google 로그인) */
       if(k.indexOf('pk.sync.') === 0) return;  /* 동기화 토큰·설정은 백업/동기화에 절대 포함하지 않음 (v20) */
       if(k.indexOf('pk.mig.') === 0) return;   /* 일회성 마이그레이션 플래그 제외 */
+      if(k.indexOf('pk.google.') === 0) return; /* Google 로그인 세션(pk.google.sess)은 백업/동기화에 포함하지 않음 (v22) */
       o[k] = localStorage.getItem(k);
     });
     return o;
@@ -2488,6 +2491,7 @@ function refreshModalIfOpen(){
 }
 
 /* ───────── 이벤트 ───────── */
+let lastChkTap = { key:'', at:0 };   /* v22: 체크리스트 더블탭 방지용 — 마지막으로 누른 항목과 시각 */
 document.addEventListener('click', function(e){
   const ggBtn = (e.target && e.target.closest) ? e.target.closest('#lockRoot [data-gg]') : null;
   if(ggBtn){ GoogleGate.action(ggBtn.dataset.gg); return; }
@@ -2897,6 +2901,10 @@ document.addEventListener('click', function(e){
     }
     case 'chk-toggle': {
       const kind = t.dataset.k, id = t.dataset.id;
+      /* v22: iOS에서 같은 항목을 0.45초 안에 두 번 누르면(더블탭) 두 번째 탭은 무시 — 방금 체크한 항목이 곧바로 풀리는 것 방지 */
+      const tapKey = kind + ':' + id, tapNow = Date.now();
+      if(tapKey === lastChkTap.key && tapNow - lastChkTap.at < 450) return;
+      lastChkTap = { key: tapKey, at: tapNow };
       const set = kind === 'bk' ? bkState : msState; const pk = kind === 'bk' ? 'pk.bk.' : 'pk.ms.';
       if(set.has(id)){ set.delete(id); lsDel(pk + id); } else { set.add(id); lsSet(pk + id, '1'); }
       renderApp();
@@ -3014,12 +3022,13 @@ document.addEventListener('keydown', function(e){
    · 웹 버전(sdhokor.github.io)에서만 켜진다. 피클 미니앱·로컬(file://·localhost)에서는 바로 열리고 ⚙ 백업에 안내만 보여 준다.
    · e클래스와 같은 Google Identity Services(CLIENT_ID) 를 쓴다. 스크립트는 이 호스트에서만 동적으로 넣는다(오프라인 미니앱에서 네트워크 시도 없음).
    · ID 토큰(JWT payload)을 클라이언트에서 검증: aud === CLIENT_ID · email_verified === true · email(소문자) === sdhokor@gmail.com · exp > now
-   · 통과하면 sessionStorage 'pk.google.sess' 에 만료 전까지만 유지. 탭을 닫거나 만료되면 다시 잠근다.
+   · 통과하면 localStorage 'pk.google.sess' 에 30일간 유지(v22). 로그아웃하거나 30일이 지나면 다시 잠근다.
    · 정적 GitHub Pages라 소스 자체를 숨기는 서버 측 차단은 아니다 README 4절 참고. */
 const GoogleGate = (function(){
   const CLIENT_ID = '1030410103' + '401-9cglrc85uds9ol8mg83n9jvkfaaf0agj.apps.googleusercontent.com';
   const ALLOWED_EMAIL = 'sdhokor@gmail.com';
   const SESS_KEY = 'pk.google.sess';
+  const SESS_DAYS = 30;      /* v22: 한 번 로그인하면 이 기기 브라우저에서 30일간 유지(최대 30일) */
   const GSI_SRC = 'https://accounts.google.com/gsi/client';
   const PAGES_HOST = 'sdhokor.github.io';
   let st = null;             // null = 닫힘. 열려 있으면 { mode:'need'|'denied'|'expired', deniedEmail:'', msg:'' }
@@ -3056,21 +3065,31 @@ const GoogleGate = (function(){
   }
 
   function peekSession(){
+    let raw = null, legacy = false;
+    try{ raw = localStorage.getItem(SESS_KEY); }catch(e){}
+    if(!raw){ try{ raw = sessionStorage.getItem(SESS_KEY); if(raw) legacy = true; }catch(e){} }   /* v21 이하(sessionStorage) 세션 호환 */
+    if(!raw) return { exists:false };
     try{
-      const raw = sessionStorage.getItem(SESS_KEY);
-      if(!raw) return { exists:false };
       const o = JSON.parse(raw);
       if(!o || o.email !== ALLOWED_EMAIL || !o.exp) return { exists:true, invalid:true };
       if(o.exp * 1000 <= Date.now()) return { exists:true, expired:true };
+      if(legacy){ try{ localStorage.setItem(SESS_KEY, raw); sessionStorage.removeItem(SESS_KEY); }catch(e){} }
       return { exists:true, expired:false, session:o };
     }catch(e){ return { exists:false }; }
   }
   function currentSession(){ const p = peekSession(); return (p.exists && !p.expired) ? p.session : null; }
   function loggedIn(){ return !!currentSession(); }
   function writeSession(ok){
-    try{ sessionStorage.setItem(SESS_KEY, JSON.stringify({ email:ok.email, name:ok.name, picture:ok.picture, exp:ok.exp, at:Date.now() })); }catch(e){}
+    /* ok.exp는 방금 검증을 통과한 Google ID 토큰의 만료(약 1시간). 저장하는 세션은 이 기기 브라우저에서 30일 유지한다. */
+    const until = Math.floor((Date.now() + SESS_DAYS * 24 * 60 * 60 * 1000) / 1000);
+    const s = JSON.stringify({ email:ok.email, name:ok.name, picture:ok.picture, exp:until, at:Date.now() });
+    try{ localStorage.setItem(SESS_KEY, s); try{ sessionStorage.removeItem(SESS_KEY); }catch(e){} }
+    catch(e){ try{ sessionStorage.setItem(SESS_KEY, s); }catch(_){} }   /* localStorage를 못 쓰는 환경은 탭 유지로 대체 */
   }
-  function clearSession(){ try{ sessionStorage.removeItem(SESS_KEY); }catch(e){} }
+  function clearSession(){
+    try{ localStorage.removeItem(SESS_KEY); }catch(e){}
+    try{ sessionStorage.removeItem(SESS_KEY); }catch(e){}   /* v21 이하(sessionStorage) 잔여 세션도 함께 삭제 */
+  }
 
   function startExpiryWatch(){
     if(expiryTimer) return;
@@ -3187,7 +3206,7 @@ const GoogleGate = (function(){
       st = null;
       gsiState = 'ready';
       renderGate();
-      toast('Google 로그인됨 · ' + v.email);
+      toast('Google 로그인됨 · ' + SESS_DAYS + '일간 유지 · ' + v.email);
       return;
     }
     if(v.reason === 'denied'){
@@ -3245,7 +3264,7 @@ function googleSettingsHTML(){
   if(s){
     return '<div class="pin-state"><span class="pin-pill on">로그인됨</span><span class="small"><b>' + esc(s.email) + '</b>' + (s.name ? ' · ' + esc(s.name) : '') + '</span></div>' +
       '<div class="pin-actions"><button type="button" class="btn sm" data-act="google-logout">로그아웃</button></div>' +
-      '<div class="small muted" style="margin-top:8px;line-height:1.55">이 탭에서 ' + esc(new Date(s.exp * 1000).toLocaleString('ko-KR')) + '까지 유지돼요. 탭을 닫거나 로그인이 만료되면 다시 로그인해야 해요.</div>';
+      '<div class="small muted" style="margin-top:8px;line-height:1.55">이 기기 브라우저에서 ' + esc(new Date(s.exp * 1000).toLocaleString('ko-KR')) + '까지 (최대 30일) 유지돼요. 로그아웃하거나 만료되면 다시 로그인하면 돼요.</div>';
   }
   return '<div class="pin-state"><span class="pin-pill">로그아웃됨</span></div>' +
     '<div class="pin-actions"><button type="button" class="btn sm primary" data-act="google-login">Google 로그인</button></div>';
@@ -3299,7 +3318,7 @@ function syncRefresh(){
   if(window.PK_SYNC_GIST && window.PK_SYNC_GIST.boot) window.PK_SYNC_GIST.boot();
 }
 window.PK_APP = {
-  version: '2.4.11',
+  version: '2.4.12',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
