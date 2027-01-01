@@ -1617,3 +1617,20 @@ input, select, textarea{ font-size:16px; }
 .dex-sec-tag{ font-style:normal; font-size:9px; font-weight:700; letter-spacing:0; color:var(--accent); border:1px solid rgba(217,178,124,.35); background:var(--accent-soft); border-radius:3px; padding:1px 4px; line-height:1.4; }
 .dex-sec-sub{ margin-left:auto; font-size:10.5px; color:var(--muted); line-height:1.45; text-align:right; }
 .dexrow .dr-l1 .kbadge{ font-size:9.5px; padding:1px 4px; }
+
+/* ═════════ v23: 홈 세대 막대 바로가기 · 도감 필터 초기화 (2027-01-01) ═════════ */
+button.genbar{
+  width:100%; border:0; background:transparent; color:inherit; font:inherit; text-align:left;
+  padding:4px 6px; margin:0 -6px; border-radius:8px; cursor:pointer;
+  transition:background-color .16s ease, transform .14s ease;
+}
+button.genbar:active{ background:rgba(217,178,124,.12); transform:scale(.992); }
+button.genbar:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+@media (hover:hover) and (pointer:fine){
+  button.genbar:hover{ background:rgba(255,255,255,.045); }
+}
+.tgl-chip.reset{
+  border-color:rgba(224,90,71,.42); color:#F3A79B; background:rgba(224,90,71,.09);
+}
+.tgl-chip.reset:active{ background:rgba(224,90,71,.18); }
+

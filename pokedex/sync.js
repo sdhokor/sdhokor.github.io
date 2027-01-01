@@ -1,7 +1,7 @@
 /*
   포켓몬 도감 · 명예의 전당 — 배포 · 동기화 설정 (앱 코드와 분리)
 
-  · 배포: GitHub Pages  https://sdhokor.github.io/pokedex/   (저장소 sdhokor/pokedex)
+  · 배포: GitHub Pages  https://sdhokor.github.io/pokedex/   (저장소 sdhokor/sdhokor.github.io · 경로 /pokedex/)
   · 저장: localStorage 키 'pk.*' (키 구조는 app.js 맨 위 '저장소' 절 참고)
   · 이 파일을 페이지보다 먼저 불러오면 app.js가 window.PK_CONFIG · window.PK_SYNC를 읽는다.
   · 클라우드 동기화(기기 변경·캐시 삭제에도 기록 보존)는 adapter 객체를 끼우면 켜진다.
@@ -26,7 +26,7 @@
   window.PK_CONFIG = window.PK_CONFIG || {
     appId: 'pokemon-dex',
     title: '포켓몬 도감 · 명예의 전당',
-    repo: 'sdhokor/pokedex',
+    repo: 'sdhokor/sdhokor.github.io',
     pagesUrl: 'https://sdhokor.github.io/pokedex/',
     storagePrefix: 'pk.',
     schemaVersion: 2,

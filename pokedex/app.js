@@ -841,6 +841,10 @@ function dueText(due){
   const hh = String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
   return md + ' ' + hh + ' 마감 · D-' + Math.ceil(diff / 86400000);
 }
+function calcDdayText(){
+  const diff = new Date(CHECKS.deadline).getTime() - Date.now();
+  return diff <= 0 ? '종료' : 'D-' + Math.floor(diff / 86400000);
+}
 function tickDday(){
   const dl = new Date(CHECKS.deadline).getTime(); const now = Date.now(); let diff = dl - now;
   let dTxt, cTxt;
@@ -1147,11 +1151,11 @@ function homeHTML(){
     const col = pctColor(gp);
     const contrib = (gp / 9).toFixed(1);
     const hasClr = VGROUPS.some(function(gr){ return gr.gen===g && gr.kind!=='soon' && groupCleared(gr); });
-    genbars.push('<div class="genbar">' +
+    genbars.push('<button type="button" class="genbar" data-act="goto-dex-gen" data-v="' + g + '" aria-label="' + g + '세대 전국도감 열기">' +
       '<span class="gname">' + g + '세대' + (hasClr ? '<i class="gclr-dot" title="클리어 완료"></i>' : '') + '</span>' +
       '<span class="bar"><i style="width:' + gp.toFixed(1) + '%;background:' + col + '"></i></span>' +
       '<span class="gnum"><b class="gcnt">' + c + '/' + tot + '</b>' + pctPill(c, tot) + '<span class="gcontrib">+' + contrib + '%</span></span>' +
-    '</div>');
+    '</button>');
   }
   const cleared = clearedCount();
   const doneGroups = REAL_GROUPS.filter(groupCleared).length;
@@ -1183,6 +1187,7 @@ function homeHTML(){
     '</div>';
   }).join('');
 
+  const initDday = calcDdayText();
   const heroCol = pctColor(ng.pct);
   return '' +
   '<div class="sec"><div class="card hero">' +
@@ -1204,7 +1209,7 @@ function homeHTML(){
   '</div></div>' +
 
   '<div class="sec">' + partyCard + teamCard + recCard + '</div>' + '<div class="sec"><button type="button" class="card ddaycard" style="width:100%;text-align:left" data-act="goto-check" data-sub="bank">' +
-    '<div><div class="dday pix js-dday">D-65</div><small class="js-ddayclock pix muted">00:00:00</small></div>' +
+    '<div><div class="dday pix js-dday">' + esc(initDday) + '</div><small class="js-ddayclock pix muted">00:00:00</small></div>' +
     '<div class="dmeta"><b>포켓몬 뱅크 · 포켓무버 종료</b><span>2027-02-26 12:00 KST · 우선순위 체크리스트 보기 →</span></div>' +
   '</button></div>' +
 
@@ -1239,6 +1244,7 @@ function dexHTML(){
   const types = ['', '노말', '불꽃', '물', '전기', '풀', '얼음', '격투', '독', '땅', '비행', '에스퍼', '벌레', '바위', '고스트', '드래곤', '악', '강철', '페어리'].map(function(t){ return '<option value="' + t + '"' + (u.type === t ? ' selected' : '') + '>' + (t || '타입 전체') + '</option>'; }).join('');
   const sorts = DEX_SORTS.map(function(k){ return '<option value="' + k[0] + '"' + (u.sort === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('');
   const isList = u.view === 'list';
+  const hasFilter = !!(String(u.q || '').trim() || u.type || u.uncaught || u.regional || (u.sort && u.sort !== 'num'));
   return '' +
   '<div class="dex-tools" id="dexTools">' +
     '<div class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
@@ -1249,6 +1255,7 @@ function dexHTML(){
       '<select class="sel" data-sel="dex-sort" aria-label="정렬">' + sorts + '</select>' +
       '<button type="button" class="tgl-chip ' + (u.uncaught ? 'on' : '') + '" data-act="dex-uncaught" aria-pressed="' + (!!u.uncaught) + '">미포획만</button>' +
       '<button type="button" class="tgl-chip reg ' + (u.regional ? 'on' : '') + '" data-act="dex-regional" aria-pressed="' + (!!u.regional) + '">리전폼</button>' +
+      (hasFilter ? '<button type="button" class="tgl-chip reset" data-act="dex-reset" aria-label="도감 필터 초기화">초기화</button>' : '') +
     '</div>' +
   '</div>' +
   '<div class="gen-dex-title"><b>' + cg + '세대 전국도감</b><span>#1–#' + info.max + ' · ' + esc(info.label) + '</span></div>' +
@@ -2215,7 +2222,7 @@ function bankHTML(){
   const B = CHECKS.bank;
   const total = B.tiers.reduce(function(a, t){ return a + t.items.length; }, 0);
   const done = B.tiers.reduce(function(a, t){ return a + t.items.filter(function(it){ return bkState.has(it.id); }).length; }, 0);
-  let h = '<div class="card bank-banner"><div><div class="big pix js-dday">D-65</div><small class="js-ddayclock pix muted">00:00:00</small></div>' +
+  let h = '<div class="card bank-banner"><div><div class="big pix js-dday">' + esc(calcDdayText()) + '</div><small class="js-ddayclock pix muted">00:00:00</small></div>' +
     '<div class="grow"><b>포켓몬 뱅크 · 포켓무버 종료</b><div class="small muted">2027-02-26 12:00 KST</div>' +
     '<div class="small" style="margin-top:4px"><b>' + done + '/' + total + '</b> 체크</div>' +
     '<div class="bar" style="margin-top:4px"><i style="width:' + (total ? done / total * 100 : 0) + '%"></i></div></div></div>' +
@@ -2351,7 +2358,7 @@ function renderBackup(){
   const c = stateCounts();
   const html = '<div class="mhandle"></div>' +
   '<div class="mhead"><div class="grow"><div class="mname pix" style="font-size:18px">백업 · 설정</div>' +
-    '<div class="small muted">체크 기록을 JSON으로 내보내고 불러올 수 있어요. GitHub Pages(sdhokor/pokedex)로 옮겨도 같은 JSON 그대로 이식됩니다.</div></div>' +
+    '<div class="small muted">체크 기록을 JSON으로 내보내고 불러올 수 있어요. GitHub Pages(sdhokor/sdhokor.github.io)로 옮겨도 같은 JSON 그대로 이식됩니다.</div></div>' +
     '<button type="button" class="mclose-x" data-act="mclose" aria-label="닫기">×</button></div>' +
   '<div class="bk-sec"><h4>진행률 JSON</h4>' +
     '<div class="small" style="margin-bottom:8px">세대별 전국도감 ' + c.gdex + '개 항목 · 리전폼 ' + c.rf + ' · 명예의 전당 ' + c.hof + '(플레이 멤버 ' + c.play + ') · 배지 ' + c.badges + '버전 · 배포 HOME ' + c.ev + ' · 미스어블 ' + c.ms + ' · 뱅크 ' + c.bk + (c.dex || c.game ? ' · 예전 기록 키 보존(pk.d ' + c.dex + ' · pk.g ' + c.game + '블록)' : '') + '</div>' +
@@ -2372,7 +2379,7 @@ function renderBackup(){
     '저장 위치: 이 브라우저의 localStorage <b>pk.*</b> 키 · 화면 상태는 sessionStorage pk.ui<br>' +
     '<span class="small muted">' + esc(STORAGE_KEYS.gdex) + '<br>' + esc(STORAGE_KEYS.hof) + '<br>' + esc(STORAGE_KEYS.badges) + '<br>' + esc(STORAGE_KEYS.miss) + ' · ' + esc(STORAGE_KEYS.bank) + ' · ' + esc(STORAGE_KEYS.event) + '<br>' + esc(STORAGE_KEYS.dex) + '<br>' + esc(STORAGE_KEYS.game) + '</span><br>' +
     '클라우드 동기화: ' + esc(syncStatusText()) + '<br>' +
-    '<span class="small muted">배포: GitHub Pages ' + esc((window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/') + ' (' + esc((window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/pokedex') + ') · 동기화 어댑터는 sync.js 참고</span>' +
+    '<span class="small muted">배포: GitHub Pages ' + esc((window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/') + ' (' + esc((window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io') + ') · 동기화 어댑터는 sync.js 참고</span>' +
   '</div></div>' +
   '<div class="bk-sec"><h4>클라우드 동기화 · GitHub 비밀 Gist</h4>' + gistSyncHTML() + '</div>' +
   '<div class="bk-sec"><h4>로그인 · 보호</h4>' + googleSettingsHTML() + '</div>' +
@@ -2392,7 +2399,7 @@ function renderBackup(){
 function exportJson(){
   const keys = Storage.snapshot();
   const cfg = window.PK_CONFIG || {};
-  const payload = {app:'pokemon-dex', appId:cfg.appId || 'pokemon-dex', repo:cfg.repo || 'sdhokor/pokedex', name:'pokemon-dex', schemaVersion:cfg.schemaVersion || 2, version:2, exportedAt:new Date().toISOString(), keys:keys};
+  const payload = {app:'pokemon-dex', appId:cfg.appId || 'pokemon-dex', repo:cfg.repo || 'sdhokor/sdhokor.github.io', name:'pokemon-dex', schemaVersion:cfg.schemaVersion || 2, version:2, exportedAt:new Date().toISOString(), keys:keys};
   const blob = new Blob([JSON.stringify(payload, null, 1)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const d = new Date(); const stamp = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
@@ -2572,6 +2579,10 @@ document.addEventListener('click', function(e){
       ui.tab = 'hm'; ui.hm = {q:'', moves:[]}; saveUi(); renderApp(); window.scrollTo(0, 0); return;
 
     /* 도감 */
+    case 'goto-dex-gen':
+      ui.dex.gen = String(t.dataset.v || '1');
+      ui.tab = 'dex';
+      saveUi(); renderApp(); window.scrollTo(0, 0); return;
     case 'dex-gen': ui.dex.gen = t.dataset.v; saveUi(); renderApp(); window.scrollTo(0, 0); return;
     case 'dex-view': {
       const v = t.dataset.v === 'list' ? 'list' : 'grid';
@@ -2580,6 +2591,9 @@ document.addEventListener('click', function(e){
     }
     case 'dex-uncaught': ui.dex.uncaught = !ui.dex.uncaught; saveUi(); renderApp(); return;
     case 'dex-regional': ui.dex.regional = !ui.dex.regional; saveUi(); renderApp(); return;
+    case 'dex-reset':
+      ui.dex.q = ''; ui.dex.type = ''; ui.dex.uncaught = false; ui.dex.regional = false; ui.dex.sort = 'num';
+      saveUi(); renderApp(); toast('도감 필터를 초기화했어요'); return;
     case 'reg-caught': {
       const rk = t.dataset.key; if(!rk) return;
       const rf = REG_BY_KEY[rk];
@@ -3318,7 +3332,7 @@ function syncRefresh(){
   if(window.PK_SYNC_GIST && window.PK_SYNC_GIST.boot) window.PK_SYNC_GIST.boot();
 }
 window.PK_APP = {
-  version: '2.4.12',
+  version: '2.4.13',
   repo: (window.PK_CONFIG && window.PK_CONFIG.repo) || 'sdhokor/sdhokor.github.io',
   pagesUrl: (window.PK_CONFIG && window.PK_CONFIG.pagesUrl) || 'https://sdhokor.github.io/pokedex/',
   storageKeys: STORAGE_KEYS,
